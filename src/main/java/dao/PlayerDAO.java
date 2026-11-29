@@ -17,13 +17,12 @@ public class PlayerDAO {
         List<Player> players = new ArrayList<>();
 
         String sql = "SELECT player_id, username, display_name "
-                   + "FROM PLAYER ORDER BY player_id";
+                + "FROM PLAYER ORDER BY player_id";
 
         try (
-            Connection conn = DatabaseConnection.getConnection();
-            PreparedStatement stmt = conn.prepareStatement(sql);
-            ResultSet rs = stmt.executeQuery()
-        ) {
+                Connection conn = DatabaseConnection.getConnection();
+                PreparedStatement stmt = conn.prepareStatement(sql);
+                ResultSet rs = stmt.executeQuery()) {
 
             while (rs.next()) {
                 players.add(mapPlayer(rs));
@@ -37,12 +36,11 @@ public class PlayerDAO {
             throws SQLException {
 
         String sql = "INSERT INTO PLAYER (username, display_name) "
-                   + "VALUES (?, ?)";
+                + "VALUES (?, ?)";
 
         try (
-            Connection conn = DatabaseConnection.getConnection();
-            PreparedStatement stmt = conn.prepareStatement(sql)
-        ) {
+                Connection conn = DatabaseConnection.getConnection();
+                PreparedStatement stmt = conn.prepareStatement(sql)) {
 
             stmt.setString(1, username);
             stmt.setString(2, displayName);
@@ -55,12 +53,11 @@ public class PlayerDAO {
             throws SQLException {
 
         String sql = "SELECT player_id, username, display_name "
-                   + "FROM PLAYER WHERE username = ?";
+                + "FROM PLAYER WHERE username = ?";
 
         try (
-            Connection conn = DatabaseConnection.getConnection();
-            PreparedStatement stmt = conn.prepareStatement(sql)
-        ) {
+                Connection conn = DatabaseConnection.getConnection();
+                PreparedStatement stmt = conn.prepareStatement(sql)) {
 
             stmt.setString(1, username);
 
@@ -78,12 +75,11 @@ public class PlayerDAO {
     public Player findById(int playerId) throws SQLException {
 
         String sql = "SELECT player_id, username, display_name "
-                   + "FROM PLAYER WHERE player_id = ?";
+                + "FROM PLAYER WHERE player_id = ?";
 
         try (
-            Connection conn = DatabaseConnection.getConnection();
-            PreparedStatement stmt = conn.prepareStatement(sql)
-        ) {
+                Connection conn = DatabaseConnection.getConnection();
+                PreparedStatement stmt = conn.prepareStatement(sql)) {
 
             stmt.setInt(1, playerId);
 
@@ -102,13 +98,12 @@ public class PlayerDAO {
             throws SQLException {
 
         String sql = "UPDATE PLAYER "
-                   + "SET display_name = ? "
-                   + "WHERE player_id = ?";
+                + "SET display_name = ? "
+                + "WHERE player_id = ?";
 
         try (
-            Connection conn = DatabaseConnection.getConnection();
-            PreparedStatement stmt = conn.prepareStatement(sql)
-        ) {
+                Connection conn = DatabaseConnection.getConnection();
+                PreparedStatement stmt = conn.prepareStatement(sql)) {
 
             stmt.setString(1, newDisplayName);
             stmt.setInt(2, playerId);
@@ -127,4 +122,86 @@ public class PlayerDAO {
 
         return player;
     }
+
+    public Player register(String username, String passwordHash)
+            throws SQLException {
+
+        if (username == null || username.isBlank()
+                || !isValidPasswordHash(passwordHash)) {
+
+            throw new IllegalArgumentException(
+                    "Invalid registration data.");
+        }
+
+        String sql = "INSERT INTO PLAYER "
+                + "(username, display_name, password_hash) "
+                + "VALUES (?, ?, ?)";
+
+        try (
+                Connection conn = DatabaseConnection.getConnection();
+                PreparedStatement stmt = conn.prepareStatement(
+                        sql, new String[] { "PLAYER_ID" })) {
+
+            stmt.setString(1, username);
+            stmt.setString(2, username);
+            stmt.setString(3, passwordHash);
+
+            stmt.executeUpdate();
+
+            try (ResultSet rs = stmt.getGeneratedKeys()) {
+
+                if (rs.next()) {
+
+                    Player player = new Player();
+
+                    player.setPlayerId(rs.getInt(1));
+                    player.setUsername(username);
+                    player.setName(username);
+
+                    return player;
+                }
+
+                throw new SQLException(
+                        "Cannot get generated player ID.");
+            }
+        }
+    }
+
+    private boolean isValidPasswordHash(String passwordHash) {
+
+        return passwordHash != null
+                && passwordHash.matches("[0-9a-f]{64}");
+    }
+
+    public Player authenticate(String username, String passwordHash)
+            throws SQLException {
+
+        if (username == null || username.isBlank()
+                || !isValidPasswordHash(passwordHash)) {
+
+            return null;
+        }
+
+        String sql = "SELECT player_id, username, display_name "
+                + "FROM PLAYER "
+                + "WHERE username = ? AND password_hash = ?";
+
+        try (
+                Connection conn = DatabaseConnection.getConnection();
+                PreparedStatement stmt = conn.prepareStatement(sql)) {
+
+            stmt.setString(1, username);
+            stmt.setString(2, passwordHash);
+
+            try (ResultSet rs = stmt.executeQuery()) {
+
+                if (rs.next()) {
+                    return mapPlayer(rs);
+                }
+            }
+        }
+
+        return null;
+    }
+
 }
