@@ -176,4 +176,17 @@ public class PixelTextField extends JPanel {
             g2d.fillRect(cursorX, textY + 6, 4, 24 * scale);
         }
     }
+
+    public void setText(String value) {
+        this.text.setLength(0);
+        if (value != null) {
+            for (int i = 0; i < value.length() && this.text.length() < maxLength; i++) {
+                char c = Character.toLowerCase(value.charAt(i));
+                if (isAllowed(c)) {
+                    this.text.append(c);
+                }
+            }
+        }
+        repaint();
+    }
 }
