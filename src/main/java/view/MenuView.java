@@ -7,7 +7,6 @@ import model.PlayerColor;
 import javax.swing.*;
 import java.awt.*;
 import java.awt.image.BufferedImage;
-import java.io.File;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -24,7 +23,6 @@ public class MenuView {
     private static final String PLAY_BTN_PATH = "resources/menu/PLAY.png";
     private static final String SETTING_BTN_PATH = "resources/menu/SETTING.png";
     private static final String RANK_BTN_PATH = "resources/menu/RANKING.png";
-    private static final String HISTORY_BTN_PATH = "resources/menu/HISTORY.png";   // optional: a pixel button is drawn if missing
 
     private static final String WELCOME_TEXT = "welcome to";
 
@@ -127,29 +125,23 @@ public class MenuView {
         JButton playButton = createImageButton(PLAY_BTN_PATH);
         JButton settingButton = createImageButton(SETTING_BTN_PATH);
         JButton rankingButton = createImageButton(RANK_BTN_PATH);
-        JButton historyButton = createHistoryButton(rankingButton.getPreferredSize());
 
         playButton.addActionListener(e -> openGameSetup());
         settingButton.addActionListener(e -> System.out.println("Open settings"));
-        rankingButton.addActionListener(e -> openRanking());
-        historyButton.addActionListener(e -> openHistory());
+        rankingButton.addActionListener(e -> System.out.println("Open ranking"));
 
         panel.add(playButton);
         panel.add(Box.createRigidArea(new Dimension(0, BUTTON_GAP)));
         panel.add(settingButton);
         panel.add(Box.createRigidArea(new Dimension(0, BUTTON_GAP)));
         panel.add(rankingButton);
-        panel.add(Box.createRigidArea(new Dimension(0, BUTTON_GAP)));
-        panel.add(historyButton);
         return panel;
     }
 
     private void layoutButtons() {
         Dimension size = buttonPanel.getPreferredSize();
         buttonPanel.setSize(size);
-        int y = (int) (Theme.WIN_H * BUTTON_Y_RATIO);
-        y = Math.min(y, Theme.WIN_H - size.height - 16);   // 4 buttons: keep them inside the window
-        buttonPanel.setLocation((Theme.WIN_W - size.width) / 2, y);
+        buttonPanel.setLocation((Theme.WIN_W - size.width) / 2, (int) (Theme.WIN_H * BUTTON_Y_RATIO));
     }
 
     private void openGameSetup() {
@@ -179,35 +171,6 @@ public class MenuView {
         }).displayWindow();
     }
 
-    private void leaveMenu() {
-        welcomeTimer.stop();
-        if (gifTimer != null) gifTimer.stop();
-        mainFrame.dispose();
-    }
-
-    private void openRanking() {
-        leaveMenu();
-        new RankingView(this).displayWindow();
-    }
-
-    private void openHistory() {
-        leaveMenu();
-        new MatchHistoryView(this).displayWindow();
-    }
-
-    /** Uses HISTORY.png when it exists, otherwise a pixel-style button of the same size as the others. */
-    private JButton createHistoryButton(Dimension size) {
-        if (new File(HISTORY_BTN_PATH).exists()) {
-            return createImageButton(HISTORY_BTN_PATH);
-        }
-        PixelRoundButton btn = new PixelRoundButton("history", 0, 0, size.width, size.height,
-                new Color(10, 20, 40), new Color(38, 66, 112), Color.WHITE);
-        btn.setPreferredSize(size);
-        btn.setMaximumSize(size);
-        btn.setAlignmentX(Component.CENTER_ALIGNMENT);
-        return btn;
-    }
-
     private JButton createImageButton(String path) {
         ImageIcon raw = new ImageIcon(path);
         int w = Math.max(1, (int) Math.round(raw.getIconWidth() * BUTTON_SCALE));
@@ -228,7 +191,6 @@ public class MenuView {
     }
 
     public static void main(String[] args) {
-        SwingUtilities.invokeLater(() ->
-                new LoginView(() -> new MenuView().displayWindow()).displayWindow());
+        SwingUtilities.invokeLater(() -> new MenuView().displayWindow());
     }
 }
