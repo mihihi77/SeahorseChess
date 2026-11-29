@@ -24,13 +24,15 @@ final class PieceAnimation {
         final double lift;     // how high above the ground (px)
         final double scaleX;   // squash & stretch (1.0 = normal)
         final double scaleY;
+        final int heading;     // -1 = moving left, +1 = moving right, 0 = standing or moving (almost) vertically
 
-        Pose(double x, double y, double lift, double scaleX, double scaleY) {
+        Pose(double x, double y, double lift, double scaleX, double scaleY, int heading) {
             this.x = x;
             this.y = y;
             this.lift = lift;
             this.scaleX = scaleX;
             this.scaleY = scaleY;
+            this.heading = heading;
         }
     }
 
@@ -40,6 +42,7 @@ final class PieceAnimation {
     private static final double TAKEOFF_PART = 0.15;
     private static final double LANDING_PART = 0.15;
 
+    private static final double TURN_MIN_DX = 6;      // smaller horizontal moves count as vertical
     private static final int SETTLE_MS = 160;       // wobble after the last landing
     private static final int DUST_MS = 260;
 
@@ -100,14 +103,14 @@ final class PieceAnimation {
         long t = now - startMs;
 
         if (t <= 0) {
-            return new Pose(first.x, first.y, 0, 1, 1);
+            return new Pose(first.x, first.y, 0, 1, 1, 0);
         }
 
         long flightMs = (long) hopCount() * hopMs;
         if (t >= flightMs) {
             double u = Math.min(1.0, (t - flightMs) / (double) SETTLE_MS);
             double k = (1 - u) * (1 - u) * SQUASH;          // damped wobble back to 1.0
-            return new Pose(last.x, last.y, 0, 1 + k, 1 - k);
+            return new Pose(last.x, last.y, 0, 1 + k, 1 - k, 0);
         }
 
         int i = (int) (t / hopMs);
@@ -135,7 +138,9 @@ final class PieceAnimation {
             sx += SQUASH * k;
             sy -= SQUASH * k;
         }
-        return new Pose(x, y, lift, sx, sy);
+        double dx = b.x - a.x;
+        int heading = Math.abs(dx) >= TURN_MIN_DX ? (dx > 0 ? 1 : -1) : 0;
+        return new Pose(x, y, lift, sx, sy, heading);
     }
 
     /** Small dust squares kicked up at every landing. Draw this under the pieces. */

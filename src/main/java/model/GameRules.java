@@ -71,6 +71,33 @@ public class GameRules {
         return !hasFriendlyPieceAt(piece.getColor(), targetPos, allPlayers);
     }
 
+    /**
+     * Human-readable reason why a piece cannot move with this roll, or null if it can.
+     * Text only uses characters the pixel font can draw (a-z, 0-9, space . , ! ?).
+     */
+    public String explainInvalidMove(Piece piece, int diceValue, List<Player> allPlayers) {
+        if (piece == null || isValidMove(piece, diceValue, allPlayers)) return null;
+        if (piece.isFinished()) return "this piece already finished.";
+
+        if (piece.isInBase()) {
+            if (!canLeaveStable(diceValue)) return "you need a 1 or 6 to leave base.";
+            return "your piece is on the start square.";
+        }
+        if (isAtHomeGate(piece)) {
+            if (diceValue != 6) return "you need a 6 to enter home.";
+            return "your piece is on that square.";
+        }
+        if (isInHomeColumn(piece)) {
+            int idx = piece.getStepsTaken() - TRACK_LENGTH;
+            if (idx + diceValue >= HOME_LENGTH) return "you need the exact roll to finish.";
+            return "your piece is on that square.";
+        }
+        if (piece.getStepsTaken() + diceValue > TRACK_LENGTH - 1) {
+            return "too far. you cannot pass the gate.";
+        }
+        return "your piece is on that square.";
+    }
+
     public List<Piece> getValidPieces(Player player, int diceValue, List<Player> allPlayers) {
         List<Piece> valid = new ArrayList<>();
         for (Piece piece : player.getPieces()) {

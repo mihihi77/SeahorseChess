@@ -235,14 +235,8 @@ public class DiceRollView extends JPanel {
         int w = getWidth();
         int h = getHeight();
 
-        g2d.setColor(new Color(20, 28, 48, 235));
-        g2d.fillRect(0, 0, w, h);
-
-        g2d.setColor(rolling ? Theme.ACCENT : accentColor);
-        g2d.setStroke(new BasicStroke(rolling ? 4 : 3));
-        g2d.drawRect(1, 1, w - 2, h - 2);
-
-        int pad = 10;
+        // no box, no border: the dice art already has a transparent background
+        int pad = 0;
         int drawW = w - pad * 2;
         int drawH = h - pad * 2;
 

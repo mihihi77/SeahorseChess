@@ -24,6 +24,7 @@ import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.EnumMap;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -64,25 +65,35 @@ public class GameView {
     private static final int RETURN_HOP_MS = 420;            // captured piece flies back to its base
     private static final double RETURN_HOP_HEIGHT = 70;
     private static final int CAPTURE_EFFECT_MS = 450;
-    private static final int SPRITE_SUPERSAMPLE = 2;         // sprites are pre-scaled to 2x the on-screen size
+    private static final int SPRITE_SUPERSAMPLE = 2;
+    private static final int FX_PIXEL = 4;                  // one "pixel" of shadows and effects
+    private static final int TURN_MIN_DX = 6;                // squares closer than this horizontally count as vertical
+    private static final GameRules GEOMETRY_RULES = new GameRules();   // only used for start squares         // sprites are pre-scaled to 2x the on-screen size
 
-    // ---- left HUD column: board.png starts at x ~ 288, so text must stay left of that
-    private static final int HUD_MAX_W = 256;
+    // ---- HUD: one strip above the board, between the p3 and p1 boxes (board top edge is at y ~ 78)
+    private static final int HUD_MAX_W = 690;
     private static final int HUD_LINE_H = 34;
+    private static final int HUD_ROW1_Y = 6;                 // "turn p2   dice 6"
+    private static final int HUD_ROW2_Y = 40;                // message
+    private static final Color HUD_TEXT = new Color(24, 26, 36);
+    private static final Color DICE_RED = new Color(232, 24, 48);
+    private static final Color DICE_OUTLINE = new Color(86, 0, 14);
 
     private static final int SLOT_MARGIN_X = 24;
     private static final int SLOT_MARGIN_Y = 20;
     private static final int SLOT_W = 240;
     private static final int SLOT_H = 74;
     private static final Color SLOT_BG = new Color(34, 51, 72);
+    private static final int SLOT_GROW_W = 16;              // the player whose turn it is gets a bigger box
+    private static final int SLOT_GROW_H = 8;
 
     // ---- action buttons & center-board dice overlay
-    private static final int ACTION_BTN_W = 190;
-    private static final int ACTION_BTN_H = 54;
+    private static final int ACTION_BTN_W = 220;
+    private static final int ACTION_BTN_H = 64;
     private static final int ROLL_BTN_X = Theme.WIN_W - SLOT_MARGIN_X - ACTION_BTN_W;
     private static final int ROLL_BTN_Y = 120;
     private static final int EXIT_BTN_X = Theme.WIN_W - SLOT_MARGIN_X - ACTION_BTN_W;
-    private static final int EXIT_BTN_Y = 190;
+    private static final int EXIT_BTN_Y = 224;
     private static final int DICE_PANEL_SIZE = 132;
     private static final int DICE_PANEL_X = (Theme.WIN_W - DICE_PANEL_SIZE) / 2;
     private static final int DICE_PANEL_Y = (Theme.WIN_H - DICE_PANEL_SIZE) / 2;
@@ -149,6 +160,7 @@ public class GameView {
     private final Map<Piece, PieceAnimation> anims = new LinkedHashMap<>();
     private final List<CaptureEffect> captureEffects = new ArrayList<>();
     private final Timer animTimer;
+    private final Map<Piece, Boolean> lastFacingRight = new HashMap<>();
 
     /** A burst drawn on the square where a piece was captured. */
     private static final class CaptureEffect {
@@ -169,9 +181,10 @@ public class GameView {
         final double x, y, lift, scaleX, scaleY, hopHeight;
         final int layer;           // 0 = standing, 1 = flying home, 2 = the piece that just moved
         final boolean pickable;
+        final boolean facingRight;
 
         PieceDraw(Piece piece, double x, double y, double lift, double scaleX, double scaleY,
-                  double hopHeight, int layer, boolean pickable) {
+                  double hopHeight, int layer, boolean pickable, boolean facingRight) {
             this.piece = piece;
             this.x = x;
             this.y = y;
@@ -181,13 +194,15 @@ public class GameView {
             this.hopHeight = hopHeight;
             this.layer = layer;
             this.pickable = pickable;
+            this.facingRight = facingRight;
         }
     }
 
     private JFrame frame;
     private JPanel gamePanel;
-    private PixelButton rollDiceButton;
-    private PixelButton exitButton;
+    private PixelRoundButton rollDiceButton;
+    private PixelRoundButton exitButton;
+    private ExitConfirmPanel exitConfirm;
     private DiceRollView diceRollView;
 
     public GameView(List<GameSetupView.PlayerSetupData> players) {
@@ -580,7 +595,7 @@ public class GameView {
                     (gamePanel.getWidth() > 0 ? gamePanel.getWidth() : Theme.WIN_W) / 2 - DICE_PANEL_SIZE / 2,
                     (gamePanel.getHeight() > 0 ? gamePanel.getHeight() : Theme.WIN_H) / 2 - DICE_PANEL_SIZE / 2
             );
-            gamePanel.setComponentZOrder(diceRollView, 0);
+            gamePanel.setComponentZOrder(diceRollView, exitConfirm != null ? 1 : 0);
             diceRollView.playRoll(diceValue, () -> {
                 refreshRollButtonState();
                 if (frame != null) frame.repaint();
@@ -813,12 +828,12 @@ public class GameView {
     }
 
     private void addActionButtons() {
-        rollDiceButton = new PixelButton(
+        rollDiceButton = new PixelRoundButton(
                 "roll",
-                ROLL_BTN_X,
-                ROLL_BTN_Y,
-                ACTION_BTN_W,
-                ACTION_BTN_H
+                ROLL_BTN_X, ROLL_BTN_Y, ACTION_BTN_W, ACTION_BTN_H,
+                new Color(22, 101, 52),                  // dark green border
+                new Color(134, 239, 172, 165),           // light, slightly see-through green
+                new Color(14, 70, 36)
         );
         rollDiceButton.addActionListener(e -> {
             if (controller != null) {
@@ -828,21 +843,14 @@ public class GameView {
             }
         });
 
-        exitButton = new PixelButton(
+        exitButton = new PixelRoundButton(
                 "exit",
-                EXIT_BTN_X,
-                EXIT_BTN_Y,
-                ACTION_BTN_W,
-                ACTION_BTN_H
+                EXIT_BTN_X, EXIT_BTN_Y, ACTION_BTN_W, ACTION_BTN_H,
+                new Color(150, 20, 38),                  // dark red border
+                new Color(252, 129, 129, 165),           // light, slightly see-through red
+                new Color(110, 12, 28)
         );
-        exitButton.addActionListener(e -> {
-            if (controller != null) {
-                controller.exitGame();
-            } else {
-                System.out.println("Exit clicked (controller not set)");
-                closeWindow();
-            }
-        });
+        exitButton.addActionListener(e -> showExitConfirm());
 
         diceRollView = new DiceRollView(
                 DICE_PANEL_X,
@@ -850,10 +858,36 @@ public class GameView {
                 DICE_PANEL_SIZE
         );
 
+        exitConfirm = new ExitConfirmPanel(Theme.WIN_W, Theme.WIN_H,
+                this::hideExitConfirm, this::confirmExit);
+
         gamePanel.add(rollDiceButton);
         gamePanel.add(exitButton);
         gamePanel.add(diceRollView);
+        gamePanel.add(exitConfirm);
         gamePanel.setComponentZOrder(diceRollView, 0);
+        gamePanel.setComponentZOrder(exitConfirm, 0);    // always the top-most layer
+    }
+
+    private void showExitConfirm() {
+        if (exitConfirm == null) return;
+        exitConfirm.setVisible(true);
+        gamePanel.setComponentZOrder(exitConfirm, 0);
+        gamePanel.repaint();
+    }
+
+    private void hideExitConfirm() {
+        if (exitConfirm != null) exitConfirm.setVisible(false);
+        gamePanel.repaint();
+    }
+
+    private void confirmExit() {
+        hideExitConfirm();
+        if (controller != null) {
+            controller.exitGame();
+        } else {
+            closeWindow();
+        }
     }
 
     private void addPieceClickListener() {
@@ -875,10 +909,12 @@ public class GameView {
 
                 if (isBusy()) return;       // dice rolling or a piece still hopping
 
+                boolean handled = false;
                 for (Map.Entry<Piece, Rectangle> entry : clickablePieceBounds.entrySet()) {
                     Piece piece = entry.getKey();
                     Rectangle bounds = entry.getValue();
                     if (bounds.contains(clickPt) && isPieceHighlighted(piece)) {
+                        handled = true;
                         if (controller != null) {
                             boolean moved = controller.movePiece(piece);
                             System.out.println("[GameView] movePiece #" + piece.getPieceNumber()
@@ -894,6 +930,19 @@ public class GameView {
                             System.out.println("Move piece #" + piece.getPieceNumber() + " (" + piece.getColor() + ")");
                         }
                         break;
+                    }
+                }
+
+                // clicked a piece of the current player that cannot move: say why
+                if (!handled && controller != null) {
+                    for (Map.Entry<Piece, Rectangle> entry : clickablePieceBounds.entrySet()) {
+                        if (!entry.getValue().contains(clickPt)) continue;
+                        String why = controller.explainWhyNotMovable(entry.getKey());
+                        if (why != null) {
+                            statusMessage = why;
+                            repaintBoard();
+                            break;
+                        }
                     }
                 }
             }
@@ -927,31 +976,45 @@ public class GameView {
         return highlightedPieces.contains(piece);
     }
 
+    /** Everything the player needs to read sits in one strip above the board. */
     private void drawHudInfo(Graphics2D g2d) {
         PixelFont font = PixelFont.getInstance();
+        int cx = Theme.WIN_W / 2;
 
         String turnText = (activePlayer != null && activePlayer.getName() != null)
                 ? "turn " + activePlayer.getName().toLowerCase()
                 : "";
-        String diceText = (lastDiceValue > 0)
-                ? "dice " + lastDiceValue
-                : "";
+        String diceLabel = (lastDiceValue > 0) ? "dice " : "";
+        String diceNumber = (lastDiceValue > 0) ? String.valueOf(lastDiceValue) : "";
 
-        int hudX = SLOT_MARGIN_X;
-        int hudY = SLOT_MARGIN_Y + SLOT_H + 24;
+        int turnW = font.getTextWidth(turnText, LABEL_SCALE, LABEL_SPACING, LABEL_WORD_SPACING);
+        int labelW = font.getTextWidth(diceLabel, LABEL_SCALE, LABEL_SPACING, LABEL_WORD_SPACING);
+        int numberW = font.getTextWidth(diceNumber, LABEL_SCALE, LABEL_SPACING, LABEL_WORD_SPACING);
+        int gap = (turnW > 0 && labelW > 0) ? 44 : 0;
 
-        if (!turnText.isEmpty()) {
-            font.drawText(g2d, turnText, hudX, hudY, 1, LABEL_SPACING, LABEL_WORD_SPACING, Color.WHITE);
-            hudY += 34;
+        int x = cx - (turnW + gap + labelW + numberW) / 2;
+        if (turnW > 0) {
+            font.drawText(g2d, turnText, x, HUD_ROW1_Y, LABEL_SCALE, LABEL_SPACING, LABEL_WORD_SPACING, HUD_TEXT);
+            x += turnW + gap;
         }
-        if (!diceText.isEmpty()) {
-            font.drawText(g2d, diceText, hudX, hudY, 1, LABEL_SPACING, LABEL_WORD_SPACING, Theme.ACCENT);
-            hudY += 34;
+        if (labelW > 0) {
+            font.drawText(g2d, diceLabel, x, HUD_ROW1_Y, LABEL_SCALE, LABEL_SPACING, LABEL_WORD_SPACING, HUD_TEXT);
+            x += labelW;
+
+            // the rolled number: red with a dark outline so it jumps out
+            int[][] outline = {{-2, 0}, {2, 0}, {0, -2}, {0, 2}, {-2, -2}, {2, 2}, {-2, 2}, {2, -2}};
+            for (int[] o : outline) {
+                font.drawText(g2d, diceNumber, x + o[0], HUD_ROW1_Y + o[1],
+                        LABEL_SCALE, LABEL_SPACING, LABEL_WORD_SPACING, DICE_OUTLINE);
+            }
+            font.drawText(g2d, diceNumber, x, HUD_ROW1_Y, LABEL_SCALE, LABEL_SPACING, LABEL_WORD_SPACING, DICE_RED);
         }
+
         if (statusMessage != null && !statusMessage.isEmpty()) {
+            int y = HUD_ROW2_Y;
             for (String line : wrapText(font, statusMessage.toLowerCase(), HUD_MAX_W)) {
-                font.drawText(g2d, line, hudX, hudY, 1, LABEL_SPACING, LABEL_WORD_SPACING, Color.WHITE);
-                hudY += HUD_LINE_H;
+                font.drawCenteredText(g2d, line, cx, y, LABEL_SCALE, LABEL_SPACING, LABEL_WORD_SPACING, HUD_TEXT);
+                y += HUD_LINE_H;
             }
         }
     }
@@ -985,7 +1048,7 @@ public class GameView {
 
         Graphics2D g = (Graphics2D) g2d.create();
         g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
-        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
 
         // 1) work out where every piece is right now
         List<PieceDraw> draws = new ArrayList<>();
@@ -1000,8 +1063,17 @@ public class GameView {
 
                 if (anim != null) {
                     PieceAnimation.Pose pose = anim.poseAt(now);
+                    boolean right;
+                    if (pose.heading != 0) {
+                        right = pose.heading > 0;                      // face the way it is hopping
+                    } else if (piece.isInBase() && now < anim.landingMs()) {
+                        right = lastFacingRight.getOrDefault(piece, false);   // waiting / flying straight up or down
+                    } else {
+                        right = restFacingRight(piece);
+                    }
+                    lastFacingRight.put(piece, right);
                     draws.add(new PieceDraw(piece, pose.x, pose.y, pose.lift, pose.scaleX, pose.scaleY,
-                            anim.hopHeight(), anim.isInFront() ? 2 : 1, false));
+                            anim.hopHeight(), anim.isInFront() ? 2 : 1, false, right));
                     anim.paintDust(g, now);
                 } else {
                     Point anchor = resolvePieceAnchor(piece);
@@ -1014,8 +1086,10 @@ public class GameView {
 
                     boolean pickable = canPick && isPieceHighlighted(piece);
                     double bounce = pickable ? 4 * (0.5 + 0.5 * Math.sin(now / 130.0)) : 0;
+                    boolean right = restFacingRight(piece);
+                    lastFacingRight.put(piece, right);
                     draws.add(new PieceDraw(piece, anchor.x, anchor.y, bounce, 1, 1,
-                            WALK_HOP_HEIGHT, 0, pickable));
+                            WALK_HOP_HEIGHT, 0, pickable, right));
                 }
             }
         }
@@ -1024,9 +1098,12 @@ public class GameView {
         for (PieceDraw d : draws) {
             drawShadow(g, d.x, d.y, d.lift, d.hopHeight);
             if (d.pickable) {
-                g.setColor(Color.WHITE);
-                g.setStroke(new BasicStroke(3));
-                g.drawOval((int) Math.round(d.x - 30), (int) Math.round(d.y - 7), 60, 18);
+                int rx = snap(d.x, FX_PIXEL);
+                int ry = snap(d.y + 8, FX_PIXEL);
+                g.setColor(Theme.BACKGROUND);                       // dark edge under the ring
+                strokePixelEllipse(g, rx, ry + FX_PIXEL, 34, 2, FX_PIXEL);
+                g.setColor(Theme.ACCENT);                           // yellow ring
+                strokePixelEllipse(g, rx, ry, 34, 2, FX_PIXEL);
             }
         }
 
@@ -1041,8 +1118,9 @@ public class GameView {
             BufferedImage sprite = staticSprites.get(d.piece.getColor());
             if (sprite != null) {
                 AffineTransform at = new AffineTransform();
-                at.translate(left, top);
-                at.scale(w / sprite.getWidth(), h / sprite.getHeight());
+                // the original art looks left; mirror it when the piece looks right
+                at.translate(d.facingRight ? left + w : left, top);
+                at.scale((d.facingRight ? -w : w) / sprite.getWidth(), h / sprite.getHeight());
                 g.drawImage(sprite, at, null);
             } else {
                 g.setColor(colorFor(d.piece.getColor()));
@@ -1052,39 +1130,107 @@ public class GameView {
         g.dispose();
     }
 
-    /** Soft ellipse on the ground; smaller and lighter the higher the piece is. */
+    /** Blocky ellipse on the ground; smaller and lighter the higher the piece is. */
     private void drawShadow(Graphics2D g, double x, double y, double lift, double hopHeight) {
         double k = 1 - 0.45 * Math.min(1.0, lift / Math.max(1.0, hopHeight));
-        int w = (int) Math.round(PIECE_W * 0.62 * k);
-        int h = Math.max(4, w / 4);
-        g.setColor(new Color(20, 30, 50, (int) Math.round(70 * k)));
-        g.fillOval((int) Math.round(x - w / 2.0), (int) Math.round(y + 2 - h / 2.0), w, h);
+        int halfW = (int) Math.round(PIECE_W * 0.31 * k);
+        int rows = (halfW >= 14) ? 1 : 0;
+        g.setColor(new Color(20, 30, 50, (int) Math.round(80 * k)));
+        fillPixelEllipse(g, snap(x, FX_PIXEL), snap(y + 2, FX_PIXEL), halfW, rows, FX_PIXEL);
     }
 
+    private static int snap(double v, int px) {
+        return (int) (Math.round(v / px) * px);
+    }
+
+    /** Filled ellipse built from px-sized rows, so it matches the pixel-art board. */
+    private static void fillPixelEllipse(Graphics2D g, int cx, int cy, int halfW, int halfRows, int px) {
+        for (int r = -halfRows; r <= halfRows; r++) {
+            double t = r / (halfRows + 0.5);
+            int w = snap(halfW * Math.sqrt(1 - t * t), px);
+            if (w <= 0) continue;
+            g.fillRect(cx - w, cy + r * px - px / 2, 2 * w, px);
+        }
+    }
+
+    /** Outline-only version of fillPixelEllipse. */
+    private static void strokePixelEllipse(Graphics2D g, int cx, int cy, int halfW, int halfRows, int px) {
+        for (int r = -halfRows; r <= halfRows; r++) {
+            double t = r / (halfRows + 0.5);
+            int w = snap(halfW * Math.sqrt(1 - t * t), px);
+            if (w <= 0) continue;
+            int y = cy + r * px - px / 2;
+            if (Math.abs(r) == halfRows) {
+                g.fillRect(cx - w, y, 2 * w, px);              // flat top and bottom
+            } else {
+                g.fillRect(cx - w, y, 2 * px, px);             // left and right edge
+                g.fillRect(cx + w - 2 * px, y, 2 * px, px);
+            }
+        }
+    }
+
+    /**
+     * Which way a standing piece looks: toward the squares it is about to walk over.
+     * On this board that makes pieces look right along the yellow and blue stretches
+     * (squares 10-29) and left everywhere else. Pieces in the base keep the original art direction.
+     */
+    private boolean restFacingRight(Piece piece) {
+        int pos = piece.getPosition();
+        if (pos < 0) return false;
+
+        if (pos >= GameRules.HOME_POSITION_OFFSET) {
+            int last = GameRules.HOME_POSITION_OFFSET + GameRules.HOME_LENGTH - 1;
+            for (int p = pos; p < last; p++) {
+                int dx = resolvePieceAnchorAtPosition(piece, p + 1).x - resolvePieceAnchorAtPosition(piece, p).x;
+                if (Math.abs(dx) >= TURN_MIN_DX) return dx > 0;
+            }
+            // vertical home column: look the way the piece was looking on the last track square
+            pos = Math.floorMod(GEOMETRY_RULES.getStartSquare(piece.getColor()) - 1, TRACK_SIZE);
+        }
+
+        Point prev = resolvePieceAnchorAtPosition(piece, pos);
+        for (int s = 1; s <= 8; s++) {
+            Point next = resolvePieceAnchorAtPosition(piece, Math.floorMod(pos + s, TRACK_SIZE));
+            int dx = next.x - prev.x;
+            if (Math.abs(dx) >= TURN_MIN_DX) return dx > 0;
+            prev = next;
+        }
+        return false;
+    }
+
+    /** Capture burst made of square sparks that jump outward in 5 chunky steps (no smooth circles). */
     private void drawCaptureEffect(Graphics2D g2d) {
         long now = nowMs();
         for (CaptureEffect e : captureEffects) {
             long age = now - e.startMs;
             if (age < 0 || age > CAPTURE_EFFECT_MS) continue;
 
-            float progress = age / (float) CAPTURE_EFFECT_MS;
-            int radius = 14 + (int) (progress * 26);
-            int alpha = (int) (255 * (1.0f - 0.8f * progress));
+            int step = Math.min(4, (int) (age * 5 / CAPTURE_EFFECT_MS));
+            int alpha = (step >= 3) ? 150 : 255;
+            int size = FX_PIXEL * (3 - step / 2);               // 12, 12, 8, 8, 4
+            int reach = 16 + step * 10;
             int cx = e.center.x;
-            int cy = e.center.y - 28;                  // middle of the piece, not its feet
+            int cy = e.center.y - 28;                           // middle of the piece, not its feet
 
             Graphics2D fx = (Graphics2D) g2d.create();
-            fx.setColor(new Color(Theme.ACCENT.getRed(), Theme.ACCENT.getGreen(), Theme.ACCENT.getBlue(), alpha));
-            fx.setStroke(new BasicStroke(3));
-            fx.drawOval(cx - radius, cy - radius, radius * 2, radius * 2);
+            fx.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
 
-            fx.setColor(new Color(e.color.getRed(), e.color.getGreen(), e.color.getBlue(), alpha));
-            fx.setStroke(new BasicStroke(2));
-            int d = radius + 6;
-            fx.drawLine(cx - d, cy - d, cx - 5, cy - 5);
-            fx.drawLine(cx + d, cy - d, cx + 5, cy - 5);
-            fx.drawLine(cx - d, cy + d, cx - 5, cy + 5);
-            fx.drawLine(cx + d, cy + d, cx + 5, cy + 5);
+            if (step < 2) {                                     // quick dark flash in the centre
+                fx.setColor(new Color(Theme.BACKGROUND.getRed(), Theme.BACKGROUND.getGreen(), Theme.BACKGROUND.getBlue(), alpha));
+                fx.fillRect(snap(cx, FX_PIXEL) - 4, snap(cy, FX_PIXEL) - 12, 8, 24);
+                fx.fillRect(snap(cx, FX_PIXEL) - 12, snap(cy, FX_PIXEL) - 4, 24, 8);
+            }
+
+            Color accent = Theme.ACCENT;
+            for (int k = 0; k < 8; k++) {
+                double ang = k * Math.PI / 4;
+                double r = (k % 2 == 0) ? reach : reach * 0.75;
+                int px = snap(cx + Math.cos(ang) * r, FX_PIXEL);
+                int py = snap(cy + Math.sin(ang) * r, FX_PIXEL);
+                Color base = (k % 2 == 0) ? accent : e.color;
+                fx.setColor(new Color(base.getRed(), base.getGreen(), base.getBlue(), alpha));
+                fx.fillRect(px - size / 2, py - size / 2, size, size);
+            }
             fx.dispose();
         }
     }
@@ -1212,13 +1358,17 @@ public class GameView {
 
             if (player == null) continue;
 
-            int x = corner.left
-                    ? SLOT_MARGIN_X
-                    : panelW - SLOT_MARGIN_X - SLOT_W;
+            boolean isActive = activePlayer != null
+                    && activePlayer.getColor() != null
+                    && activePlayer.getColor().name().equals(corner.name());
+            int mode = (activePlayer == null) ? 0 : (isActive ? 1 : -1);
 
-            int y = corner.top
-                    ? SLOT_MARGIN_Y
-                    : panelH - SLOT_MARGIN_Y - SLOT_H;
+            int w = SLOT_W + (isActive ? SLOT_GROW_W : 0);
+            int h = SLOT_H + (isActive ? SLOT_GROW_H : 0);
+
+            // grow away from the screen corner so the margins stay the same
+            int x = corner.left ? SLOT_MARGIN_X : panelW - SLOT_MARGIN_X - w;
+            int y = corner.top ? SLOT_MARGIN_Y : panelH - SLOT_MARGIN_Y - h;
 
             drawPlayerSlot(
                     g2d,
@@ -1226,7 +1376,10 @@ public class GameView {
                     player,
                     x,
                     y,
-                    corner.left
+                    w,
+                    h,
+                    corner.left,
+                    mode
             );
         }
     }
@@ -1237,7 +1390,10 @@ public class GameView {
             GameSetupView.PlayerSetupData player,
             int x,
             int y,
-            boolean alignLeft
+            int w,
+            int h,
+            boolean alignLeft,
+            int mode            // 1 = their turn (brighter), -1 = waiting (dimmer), 0 = no turn info yet
     ) {
         Graphics2D g = (Graphics2D) g2d.create();
 
@@ -1246,8 +1402,16 @@ public class GameView {
                 RenderingHints.VALUE_ANTIALIAS_OFF
         );
 
-        int w = SLOT_W;
-        int h = SLOT_H;
+        Color slotBg = SLOT_BG;
+        Color labelColor = Color.WHITE;
+        if (mode > 0) {
+            accent = mixColor(accent, Color.WHITE, 0.15f);
+            slotBg = new Color(54, 78, 110);
+        } else if (mode < 0) {
+            accent = mixColor(accent, new Color(110, 112, 120), 0.45f);
+            slotBg = new Color(26, 38, 54);
+            labelColor = new Color(170, 182, 200);
+        }
 
         int cut = 8;
         int shadow = 9;
@@ -1291,7 +1455,7 @@ public class GameView {
         g.fillRect(x + 8, y + h - 6, w - 16, 3);
         g.fillRect(x + w - 6, y + 8, 3, h - 16);
 
-        g.setColor(SLOT_BG);
+        g.setColor(slotBg);
         g.fillPolygon(
                 pixelShape(
                         x + 8,
@@ -1326,7 +1490,7 @@ public class GameView {
                 LABEL_SCALE,
                 LABEL_SPACING,
                 LABEL_WORD_SPACING,
-                Color.WHITE
+                labelColor
         );
 
         g.dispose();
