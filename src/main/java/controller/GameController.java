@@ -38,7 +38,7 @@ public class GameController {
             view.displayWindow();
             view.updateBoard(game.getPlayers());
             view.showTurn(game.getCurrentPlayer());
-            view.showMessage(game.getCurrentPlayer().getName() + " roll the die!");
+            view.showMessage(game.getCurrentPlayer().getName() + "'s turn - roll the die!");
         }
     }
 
@@ -62,13 +62,13 @@ public class GameController {
             if (view != null) {
                 view.highlightValidPieces(Collections.emptyList());
                 view.showTurn(game.getCurrentPlayer());
-                view.showMessage(current.getName() + " rolled " + rolled + ". no valid moves.");
+                view.showMessage(current.getName() + " rolled" + rolled + " (no valid moves).");
             }
         } else {
             phase = TurnPhase.WAITING_FOR_MOVE;
             if (view != null) {
                 view.highlightValidPieces(validPieces);
-                view.showMessage(current.getName() + " rolled " + rolled + ". select a piece.");
+                view.showMessage(current.getName() + " rolled" + rolled + " - select a piece.");
             }
         }
 
@@ -150,14 +150,14 @@ public class GameController {
             phase = TurnPhase.WAITING_FOR_ROLL;
             if (view != null) {
                 view.showTurn(game.getCurrentPlayer());
-                view.showMessage(current.getName() + " rolled a 6! roll again!");
+                view.showMessage(current.getName() + " rolled a 6! - roll again!");
             }
         } else {
             game.nextTurn();
             phase = TurnPhase.WAITING_FOR_ROLL;
             if (view != null) {
                 view.showTurn(game.getCurrentPlayer());
-                view.showMessage(game.getCurrentPlayer().getName() + " roll the die!");
+                view.showMessage(game.getCurrentPlayer().getName() + "'s turn - roll the die!");
             }
         }
 
