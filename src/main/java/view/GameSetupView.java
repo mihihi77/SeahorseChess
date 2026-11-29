@@ -24,7 +24,6 @@ public class GameSetupView {
             this.color = color;
         }
     }
-    private final String[] savedNames = {"", "", "", ""};
 
     public interface OnStartGameListener {
         void onStartGame(List<PlayerSetupData> players);
@@ -165,10 +164,6 @@ public class GameSetupView {
         btn2Players.setSelected(playerCount == 2);
         btn4Players.setSelected(playerCount == 4);
 
-        for (int i = 0; i < rows.size() && i < savedNames.length; i++) {
-            savedNames[i] = rows.get(i).nameField.getText();
-        }
-
         rowsContainer.removeAll();
         rows.clear();
         errorMessage = "";
@@ -184,9 +179,6 @@ public class GameSetupView {
 
             PlayerRow row = new PlayerRow(i, defaultColor, i * (rowHeight + gapY),
                     rowsContainer.getWidth(), rowHeight);
-            if (savedNames[i] != null && !savedNames[i].isEmpty()) {
-                row.nameField.setText(savedNames[i]);
-            }
             rows.add(row);
             rowsContainer.add(row.panel);
         }
@@ -198,20 +190,13 @@ public class GameSetupView {
     }
 
     private void handleColorPicked(PlayerRow picker, String colorName) {
-        String previousColor = picker.selectedColor;
-        if (colorName.equals(previousColor)) {
-            return;
-        }
-
+        picker.selectedColor = colorName;
         errorMessage = "";
 
-        for (PlayerRow other : rows) {
-            if (other != picker && colorName.equals(other.selectedColor)) {
-                other.selectedColor = previousColor;
-                break;
-            }
+        if (playerCount == 2 && rows.size() == 2) {
+            PlayerRow other = rows.get(picker.index == 0 ? 1 : 0);
+            other.selectedColor = OPPOSITE_COLOR.getOrDefault(colorName, other.selectedColor);
         }
-        picker.selectedColor = colorName;
 
         refreshColorButtons();
         setupPanel.repaint();
@@ -222,11 +207,18 @@ public class GameSetupView {
             for (Map.Entry<String, ColorSwatchButton> entry : row.colorButtons.entrySet()) {
                 String colorName = entry.getKey();
                 ColorSwatchButton button = entry.getValue();
-                button.setEnabled(true);
+                button.setEnabled(!isTakenByAnotherRow(row, colorName));
                 button.setSelected(colorName.equals(row.selectedColor));
                 button.repaint();
             }
         }
+    }
+
+    private boolean isTakenByAnotherRow(PlayerRow row, String colorName) {
+        for (PlayerRow other : rows) {
+            if (other != row && colorName.equals(other.selectedColor)) return true;
+        }
+        return false;
     }
 
     private void handleStartClicked() {
