@@ -160,8 +160,14 @@ public class MenuView {
             }
 
             GameView gameView = new GameView(setupDataList);
-            GameController gameController = new GameController(domainPlayers, gameView);
-            gameController.startGame();
+            controller.GameController controller = new controller.GameController(
+                    domainPlayers,
+                    gameView,
+                    new dao.GameDAO(),
+                    new dao.PlayerDAO(),
+                    new dao.MoveDAO()
+            );
+            controller.startGame();
         }).displayWindow();
     }
 
