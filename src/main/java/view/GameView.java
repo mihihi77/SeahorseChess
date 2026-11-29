@@ -909,12 +909,10 @@ public class GameView {
 
                 if (isBusy()) return;       // dice rolling or a piece still hopping
 
-                boolean handled = false;
                 for (Map.Entry<Piece, Rectangle> entry : clickablePieceBounds.entrySet()) {
                     Piece piece = entry.getKey();
                     Rectangle bounds = entry.getValue();
                     if (bounds.contains(clickPt) && isPieceHighlighted(piece)) {
-                        handled = true;
                         if (controller != null) {
                             boolean moved = controller.movePiece(piece);
                             System.out.println("[GameView] movePiece #" + piece.getPieceNumber()
@@ -930,19 +928,6 @@ public class GameView {
                             System.out.println("Move piece #" + piece.getPieceNumber() + " (" + piece.getColor() + ")");
                         }
                         break;
-                    }
-                }
-
-                // clicked a piece of the current player that cannot move: say why
-                if (!handled && controller != null) {
-                    for (Map.Entry<Piece, Rectangle> entry : clickablePieceBounds.entrySet()) {
-                        if (!entry.getValue().contains(clickPt)) continue;
-                        String why = controller.explainWhyNotMovable(entry.getKey());
-                        if (why != null) {
-                            statusMessage = why;
-                            repaintBoard();
-                            break;
-                        }
                     }
                 }
             }

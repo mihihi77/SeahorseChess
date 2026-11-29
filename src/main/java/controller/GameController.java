@@ -164,16 +164,6 @@ public class GameController {
         return true;
     }
 
-    /**
-     * Why this piece cannot be moved right now (shown when the player clicks it),
-     * or null when it is not the owner's move phase or the piece is actually movable.
-     */
-    public String explainWhyNotMovable(Piece piece) {
-        if (piece == null || phase != TurnPhase.WAITING_FOR_MOVE) return null;
-        if (piece.getColor() != game.getCurrentPlayer().getColor()) return null;
-        return game.getRules().explainInvalidMove(piece, game.getDiceValue(), game.getPlayers());
-    }
-
     public void exitGame() {
         phase = TurnPhase.GAME_OVER;
         if (view != null) {
