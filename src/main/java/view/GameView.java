@@ -1,41 +1,115 @@
 package view;
 
+import controller.GameController;
+import model.GameRules;
+import model.Piece;
+import model.Player;
+import model.PlayerColor;
+
 import javax.imageio.ImageIO;
 import javax.swing.*;
 import java.awt.*;
+import java.awt.event.KeyAdapter;
+import java.awt.event.KeyEvent;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.awt.geom.AffineTransform;
 import java.awt.image.BufferedImage;
 import java.io.File;
+import java.io.FileInputStream;
 import java.io.IOException;
+import java.io.InputStreamReader;
+import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.EnumMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.Properties;
 
 public class GameView {
 
-    private controller.GameController controller;
-    private List<model.Player> domainPlayers = new ArrayList<>();
-    private List<model.Piece> highlightedPieces = new ArrayList<>();
-    private model.Player activePlayer;
+    private static final boolean CALIBRATION_MODE = false;
+    private static final String BOARD_POINTS_PATH = "resources/board_points.properties";
+
+    private static final int TRACK_SIZE = 40;
+    private static final int HOME_SIZE = 6;
+
+    private static final int BASE_DOWN_OFFSET = 40;
+    private static final int TRACK_DOWN_OFFSET = 6;
+    private static final int HOME_DOWN_OFFSET = 2;
+
+    private GameController controller;
+    private List<Player> domainPlayers = new ArrayList<>();
+    private List<Piece> highlightedPieces = new ArrayList<>();
+    private Player activePlayer;
     private int lastDiceValue = 0;
     private String statusMessage = "";
 
     private static final String BOARD_IMAGE_PATH = "resources/board.png";
+    private static final String[] PIECE_SEARCH_DIRS = {
+            "resources/pieces/",
+            "resources/piece/",
+            "resources/"
+    };
+
+    // ---- motion (all done in code, no sprite sheets)
+    private static final int FRAME_MS = 16;                  // ~60 fps while something is moving
+    private static final int WALK_HOP_MS = 150;              // one square
+    private static final double WALK_HOP_HEIGHT = 16;
+    private static final int DEPLOY_HOP_MS = 300;            // base -> start square
+    private static final double DEPLOY_HOP_HEIGHT = 42;
+    private static final int RETURN_HOP_MS = 420;            // captured piece flies back to its base
+    private static final double RETURN_HOP_HEIGHT = 70;
+    private static final int CAPTURE_EFFECT_MS = 450;
+    private static final int SPRITE_SUPERSAMPLE = 2;         // sprites are pre-scaled to 2x the on-screen size
+
+    // ---- left HUD column: board.png starts at x ~ 288, so text must stay left of that
+    private static final int HUD_MAX_W = 256;
+    private static final int HUD_LINE_H = 34;
+
     private static final int SLOT_MARGIN_X = 24;
     private static final int SLOT_MARGIN_Y = 20;
     private static final int SLOT_W = 240;
     private static final int SLOT_H = 74;
-    private static final int SLOT_TEXT_PADDING = 14;
-    private static final int SLOT_BORDER = 3;
-    private static final Color SLOT_BG = new Color(12, 34, 62, 230);
+    private static final Color SLOT_BG = new Color(34, 51, 72);
 
-    // ---- pixel font metrics for player name labels
+    // ---- action buttons & center-board dice overlay
+    private static final int ACTION_BTN_W = 190;
+    private static final int ACTION_BTN_H = 54;
+    private static final int ROLL_BTN_X = Theme.WIN_W - SLOT_MARGIN_X - ACTION_BTN_W;
+    private static final int ROLL_BTN_Y = 120;
+    private static final int EXIT_BTN_X = Theme.WIN_W - SLOT_MARGIN_X - ACTION_BTN_W;
+    private static final int EXIT_BTN_Y = 190;
+    private static final int DICE_PANEL_SIZE = 132;
+    private static final int DICE_PANEL_X = (Theme.WIN_W - DICE_PANEL_SIZE) / 2;
+    private static final int DICE_PANEL_Y = (Theme.WIN_H - DICE_PANEL_SIZE) / 2;
+
+    // ---- consistent piece size & base anchor so jumping never pops or drifts
+    private static final int PIECE_W = 64;
+    private static final int PIECE_H = 86;
+    private static final int FOOT_OFFSET_Y = 4;
+
+    // ---- fallback 13x13 Ludo grid mapped onto board.png inside 1280x860 window
+    private static final int GRID_SIZE = 13;
+    private static final int BOARD_LEFT = 335;
+    private static final int BOARD_TOP = 125;
+    private static final int BOARD_SIZE = 610;
+
     private static final int LABEL_SCALE = 1;
     private static final int LABEL_SPACING = -14;
     private static final int LABEL_WORD_SPACING = 14;
     private static final int GLYPH_CELL_PX = 32;
 
-    /** Which board corner belongs to which color. */
+    private static final Point[] FALLBACK_TRACK_GRID = buildFallbackTrackGrid();
+    private static final Map<PlayerColor, Point[]> FALLBACK_HOME_GRIDS = buildFallbackHomeGrids();
+
+    private enum PickTarget {
+        TRACK, BASE, HOME
+    }
+
     private enum Corner {
         GREEN(true, true),
         RED(false, true),
@@ -52,21 +126,180 @@ public class GameView {
     }
 
     private final List<GameSetupView.PlayerSetupData> players;
+    private final Map<Piece, Rectangle> clickablePieceBounds = new LinkedHashMap<>();
+    private final Map<PlayerColor, BufferedImage> staticSprites = new EnumMap<>(PlayerColor.class);
+    private final Map<Piece, Integer> lastKnownPositions = new LinkedHashMap<>();
+
+    // ---- custom coordinates loaded from board_points.properties
+    private final Point[] customTrackPoints = new Point[TRACK_SIZE];
+    private final Map<PlayerColor, Point[]> customBasePoints = new EnumMap<>(PlayerColor.class);
+    private final Map<PlayerColor, Point[]> customHomePoints = new EnumMap<>(PlayerColor.class);
+
+    // ---- calibration state
+    private PickTarget pickTarget = PickTarget.TRACK;
+    private PlayerColor pickColor = PlayerColor.GREEN;
+    private int nextTrackIndex = 0;
+    private int nextBaseIndex = 0;
+    private int nextHomeIndex = 0;
+    private final List<String> pickedPreviewLines = new ArrayList<>();
+
     private BufferedImage boardImage;
 
+    // ---- animation state (only touched from the Swing thread)
+    private final Map<Piece, PieceAnimation> anims = new LinkedHashMap<>();
+    private final List<CaptureEffect> captureEffects = new ArrayList<>();
+    private final Timer animTimer;
+
+    /** A burst drawn on the square where a piece was captured. */
+    private static final class CaptureEffect {
+        final Point center;
+        final Color color;
+        final long startMs;
+
+        CaptureEffect(Point center, Color color, long startMs) {
+            this.center = center;
+            this.color = color;
+            this.startMs = startMs;
+        }
+    }
+
+    /** One piece to draw this frame. */
+    private static final class PieceDraw {
+        final Piece piece;
+        final double x, y, lift, scaleX, scaleY, hopHeight;
+        final int layer;           // 0 = standing, 1 = flying home, 2 = the piece that just moved
+        final boolean pickable;
+
+        PieceDraw(Piece piece, double x, double y, double lift, double scaleX, double scaleY,
+                  double hopHeight, int layer, boolean pickable) {
+            this.piece = piece;
+            this.x = x;
+            this.y = y;
+            this.lift = lift;
+            this.scaleX = scaleX;
+            this.scaleY = scaleY;
+            this.hopHeight = hopHeight;
+            this.layer = layer;
+            this.pickable = pickable;
+        }
+    }
+
     private JFrame frame;
+    private JPanel gamePanel;
+    private PixelButton rollDiceButton;
+    private PixelButton exitButton;
+    private DiceRollView diceRollView;
 
     public GameView(List<GameSetupView.PlayerSetupData> players) {
-        this.players = (players != null) ? new ArrayList<>(players) : new ArrayList<>();
+        this.players = (players != null)
+                ? new ArrayList<>(players)
+                : new ArrayList<>();
+
+        for (PlayerColor c : PlayerColor.values()) {
+            customBasePoints.put(c, new Point[4]);
+            customHomePoints.put(c, new Point[HOME_SIZE]);
+        }
+
         loadBoardImage();
+        loadPieceAssets();
+        loadCustomBoardPoints();
+
+        animTimer = new Timer(FRAME_MS, e -> onAnimTick());
+    }
+
+    private void loadCustomBoardPoints() {
+        File file = new File(BOARD_POINTS_PATH);
+        if (!file.exists()) return;
+
+        Properties props = new Properties();
+        try (InputStreamReader reader = new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8)) {
+            props.load(reader);
+        } catch (IOException ex) {
+            System.err.println("Failed to load " + BOARD_POINTS_PATH + ": " + ex.getMessage());
+            return;
+        }
+
+        for (int i = 0; i < customTrackPoints.length; i++) {
+            Point p = parsePoint(props.getProperty("track." + i));
+            if (p != null) customTrackPoints[i] = p;
+        }
+
+        for (PlayerColor c : PlayerColor.values()) {
+            Point[] bases = customBasePoints.get(c);
+            for (int i = 0; i < bases.length; i++) {
+                Point p = parsePoint(props.getProperty("base." + c.name() + "." + i));
+                if (p != null) bases[i] = p;
+            }
+
+            Point[] homes = customHomePoints.get(c);
+            for (int i = 0; i < homes.length; i++) {
+                Point p = parsePoint(props.getProperty("home." + c.name() + "." + i));
+                if (p != null) homes[i] = p;
+            }
+        }
+    }
+
+    private Point parsePoint(String raw) {
+        if (raw == null || raw.trim().isEmpty()) return null;
+        String[] parts = raw.trim().split("\\s*,\\s*");
+        if (parts.length != 2) return null;
+        try {
+            return new Point(Integer.parseInt(parts[0]), Integer.parseInt(parts[1]));
+        } catch (NumberFormatException ex) {
+            return null;
+        }
+    }
+
+    private static Point[] buildFallbackTrackGrid() {
+        int[][] coords = {
+                {5, 0}, {5, 1}, {5, 2}, {5, 3}, {5, 4},
+                {4, 5}, {3, 5}, {2, 5}, {1, 5}, {0, 6},
+                {0, 7}, {1, 7}, {2, 7}, {3, 7}, {4, 7},
+                {5, 8}, {5, 9}, {5, 10}, {5, 11}, {6, 12},
+                {7, 12}, {7, 11}, {7, 10}, {7, 9}, {7, 8},
+                {8, 7}, {9, 7}, {10, 7}, {11, 7}, {12, 6},
+                {12, 5}, {11, 5}, {10, 5}, {9, 5}, {8, 5},
+                {7, 4}, {7, 3}, {7, 2}, {7, 1}, {6, 0}
+        };
+        Point[] pts = new Point[coords.length];
+        for (int i = 0; i < coords.length; i++) {
+            pts[i] = new Point(coords[i][0], coords[i][1]);
+        }
+        return pts;
+    }
+
+    private static Map<PlayerColor, Point[]> buildFallbackHomeGrids() {
+        Map<PlayerColor, Point[]> map = new EnumMap<>(PlayerColor.class);
+        map.put(PlayerColor.RED, new Point[]{
+                new Point(6, 1), new Point(6, 2), new Point(6, 3), new Point(6, 4), new Point(6, 5), new Point(6, 6)
+        });
+        map.put(PlayerColor.BLUE, new Point[]{
+                new Point(11, 6), new Point(10, 6), new Point(9, 6), new Point(8, 6), new Point(7, 6), new Point(6, 6)
+        });
+        map.put(PlayerColor.YELLOW, new Point[]{
+                new Point(6, 11), new Point(6, 10), new Point(6, 9), new Point(6, 8), new Point(6, 7), new Point(6, 6)
+        });
+        map.put(PlayerColor.GREEN, new Point[]{
+                new Point(1, 6), new Point(2, 6), new Point(3, 6), new Point(4, 6), new Point(5, 6), new Point(6, 6)
+        });
+        return map;
+    }
+
+    private Point gridToPixel(double col, double row) {
+        double cell = (double) BOARD_SIZE / GRID_SIZE;
+        int px = (int) Math.round(BOARD_LEFT + (col + 0.5) * cell);
+        int py = (int) Math.round(BOARD_TOP + (row + 0.5) * cell);
+        return new Point(px, py);
     }
 
     private void loadBoardImage() {
         File file = new File(BOARD_IMAGE_PATH);
+
         if (!file.exists()) {
             System.err.println("Board image not found: " + BOARD_IMAGE_PATH);
             return;
         }
+
         try {
             boardImage = ImageIO.read(file);
         } catch (IOException ex) {
@@ -74,120 +307,1135 @@ public class GameView {
         }
     }
 
-    public void setController(controller.GameController controller) {
-        this.controller = controller;
+    private void loadPieceAssets() {
+        loadColorAsset(PlayerColor.BLUE, "blue");
+        loadColorAsset(PlayerColor.GREEN, "green");
+        loadColorAsset(PlayerColor.RED, "pink");
+        loadColorAsset(PlayerColor.YELLOW, "yellow");
     }
 
-    public void updateBoard(List<model.Player> players) {
-        this.domainPlayers = players;
+    private void loadColorAsset(PlayerColor color, String baseName) {
+        File staticFile = findExistingFile(
+                baseName + ".png",
+                baseName + ".jpg",
+                baseName + ".jpeg"
+        );
+        if (staticFile == null) {
+            System.err.println("Piece sprite not found for " + color + " (" + baseName + ".png)");
+            return;
+        }
+        try {
+            BufferedImage raw = keyOutSolidBackground(ImageIO.read(staticFile));
+            if (raw == null) return;
+            // Shrink ONCE, here. Never scale the 765x1024 original inside the paint loop.
+            staticSprites.put(color, scaleSmooth(raw,
+                    PIECE_W * SPRITE_SUPERSAMPLE, PIECE_H * SPRITE_SUPERSAMPLE));
+        } catch (IOException ex) {
+            System.err.println("Failed to load piece sprite for " + color + ": " + ex.getMessage());
+        }
+    }
+
+    /** Halves the image step by step (bilinear), then a last step to the exact size: no jagged edges. */
+    private static BufferedImage scaleSmooth(BufferedImage src, int targetW, int targetH) {
+        BufferedImage cur = src;
+        int w = src.getWidth();
+        int h = src.getHeight();
+        while (w / 2 >= targetW && h / 2 >= targetH) {
+            w /= 2;
+            h /= 2;
+            cur = resizeBilinear(cur, w, h);
+        }
+        return resizeBilinear(cur, targetW, targetH);
+    }
+
+    private static BufferedImage resizeBilinear(BufferedImage src, int w, int h) {
+        BufferedImage out = new BufferedImage(w, h, BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = out.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g.drawImage(src, 0, 0, w, h, null);
+        g.dispose();
+        return out;
+    }
+
+    private File findExistingFile(String... names) {
+        for (String dir : PIECE_SEARCH_DIRS) {
+            for (String name : names) {
+                File f = new File(dir + name);
+                if (f.exists()) return f;
+            }
+        }
+        return null;
+    }
+
+    private BufferedImage keyOutSolidBackground(BufferedImage src) {
+        if (src == null) return null;
+        BufferedImage argb = new BufferedImage(src.getWidth(), src.getHeight(), BufferedImage.TYPE_INT_ARGB);
+        Graphics2D g = argb.createGraphics();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+        g.drawImage(src, 0, 0, null);
+        g.dispose();
+
+        int cornerRgb = argb.getRGB(0, 0);
+        int cornerAlpha = (cornerRgb >> 24) & 0xff;
+        if (cornerAlpha < 30) {
+            return argb;
+        }
+
+        int cr = (cornerRgb >> 16) & 0xff;
+        int cg = (cornerRgb >> 8) & 0xff;
+        int cb = cornerRgb & 0xff;
+
+        boolean whiteBg = cr > 245 && cg > 245 && cb > 245;
+        boolean blackBg = cr < 10 && cg < 10 && cb < 10;
+        if (!whiteBg && !blackBg) return argb;
+
+        for (int y = 0; y < argb.getHeight(); y++) {
+            for (int x = 0; x < argb.getWidth(); x++) {
+                int px = argb.getRGB(x, y);
+                int r = (px >> 16) & 0xff;
+                int gr = (px >> 8) & 0xff;
+                int b = px & 0xff;
+                if ((whiteBg && r > 248 && gr > 248 && b > 248)
+                        || (blackBg && r < 8 && gr < 8 && b < 8)) {
+                    argb.setRGB(x, y, 0x00000000);
+                }
+            }
+        }
+        return argb;
+    }
+
+    public void setController(GameController controller) {
+        this.controller = controller;
+        syncPlayersFromController();
+    }
+
+    private void syncPlayersFromController() {
+        if (controller == null || controller.getGame() == null || controller.getGame().getPlayers() == null) {
+            return;
+        }
+        List<Player> updated = new ArrayList<>(controller.getGame().getPlayers());
+        detectMovedOrCapturedPieces(updated);
+        this.domainPlayers = updated;
+    }
+
+    private static long nowMs() {
+        return System.nanoTime() / 1_000_000L;
+    }
+
+    private void repaintBoard() {
+        if (gamePanel != null) gamePanel.repaint();
+    }
+
+    private void startAnimTimer() {
+        if (!animTimer.isRunning()) animTimer.start();
+    }
+
+    private void onAnimTick() {
+        long now = nowMs();
+        anims.values().removeIf(a -> a.isFinished(now));
+        captureEffects.removeIf(fx -> now - fx.startMs > CAPTURE_EFFECT_MS);
+
+        refreshRollButtonState();      // re-enables "roll" as soon as the last hop has landed
+        repaintBoard();
+
+        if (anims.isEmpty() && captureEffects.isEmpty() && highlightedPieces.isEmpty()) {
+            animTimer.stop();
+        }
+    }
+
+    /** True while the dice rolls or a piece is moving: the player must not roll or click a piece. */
+    private boolean isBusy() {
+        if (diceRollView != null && diceRollView.isRolling()) return true;
+        long now = nowMs();
+        for (PieceAnimation a : anims.values()) {
+            if (a.isPlayingMotion(now)) return true;
+        }
+        return false;
+    }
+
+    /**
+     * Compares every piece with where it was the last time we looked.
+     * The model has already moved by now, so this is where animations are created.
+     * The very first sight of a piece (GameController's constructor) only records its square.
+     */
+    private void detectMovedOrCapturedPieces(List<Player> updatedPlayers) {
+        long now = nowMs();
+        long landingMs = now;
+        Map<Piece, Integer> sentHome = new LinkedHashMap<>();
+
+        for (Player p : updatedPlayers) {
+            if (p == null || p.getPieces() == null) continue;
+            for (Piece piece : p.getPieces()) {
+                if (piece == null) continue;
+
+                int currPos = piece.getPosition();
+                Integer prevPos = lastKnownPositions.put(piece, currPos);
+                if (prevPos == null || prevPos == currPos) continue;
+
+                if (piece.isInBase()) {
+                    sentHome.put(piece, prevPos);              // captured
+                } else {
+                    PieceAnimation anim = startMoveAnimation(piece, prevPos, currPos, now);
+                    if (anim != null) landingMs = Math.max(landingMs, anim.landingMs());
+                }
+            }
+        }
+
+        // captured pieces take off at the moment the capturing piece lands on their square
+        for (Map.Entry<Piece, Integer> entry : sentHome.entrySet()) {
+            startReturnAnimation(entry.getKey(), entry.getValue(), landingMs);
+        }
+
+        if (!anims.isEmpty()) {
+            startAnimTimer();
+            repaintBoard();
+        }
+    }
+
+    private PieceAnimation startMoveAnimation(Piece piece, int fromPos, int toPos, long startMs) {
+        List<Point> path = buildWalkPath(piece, fromPos, toPos);
+        if (path.size() < 2) return null;
+
+        boolean leavingBase = fromPos < 0;
+        PieceAnimation anim = new PieceAnimation(
+                path,
+                startMs,
+                leavingBase ? DEPLOY_HOP_MS : WALK_HOP_MS,
+                leavingBase ? DEPLOY_HOP_HEIGHT : WALK_HOP_HEIGHT
+        );
+        anims.put(piece, anim);
+        return anim;
+    }
+
+    /** Foot positions of every square the piece passes through, start square first. */
+    private List<Point> buildWalkPath(Piece piece, int fromPos, int toPos) {
+        List<Point> path = new ArrayList<>();
+        path.add(resolvePieceAnchorAtPosition(piece, fromPos));
+
+        boolean fromTrack = fromPos >= 0 && fromPos < GameRules.HOME_POSITION_OFFSET;
+        boolean toHome = toPos >= GameRules.HOME_POSITION_OFFSET;
+
+        if (fromPos < 0 || (fromTrack && toHome)) {
+            // base -> start square, or home gate -> first home square: always exactly one hop
+            path.add(resolvePieceAnchorAtPosition(piece, toPos));
+        } else if (toHome) {
+            // inside the home column: one hop per square
+            for (int pos = fromPos + 1; pos <= toPos; pos++) {
+                path.add(resolvePieceAnchorAtPosition(piece, pos));
+            }
+        } else {
+            // main loop: one hop per square, wrapping around 39 -> 0
+            int steps = Math.floorMod(toPos - fromPos, TRACK_SIZE);
+            for (int s = 1; s <= steps; s++) {
+                path.add(resolvePieceAnchorAtPosition(piece, Math.floorMod(fromPos + s, TRACK_SIZE)));
+            }
+        }
+        return path;
+    }
+
+    private void startReturnAnimation(Piece piece, int fromPos, long startMs) {
+        Point from = resolvePieceAnchorAtPosition(piece, fromPos);
+        Point homeSpot = resolvePieceAnchorAtPosition(piece, Piece.BASE_POSITION);
+
+        anims.put(piece, new PieceAnimation(
+                java.util.Arrays.asList(from, homeSpot), startMs, RETURN_HOP_MS, RETURN_HOP_HEIGHT
+        ).drawBehind());
+        captureEffects.add(new CaptureEffect(from, colorFor(piece.getColor()), startMs));
+    }
+
+    public void triggerCaptureEffect(Point worldPoint, Color color) {
+        if (worldPoint == null) return;
+        captureEffects.add(new CaptureEffect(new Point(worldPoint),
+                (color != null) ? color : Theme.ERROR, nowMs()));
+        startAnimTimer();
+        repaintBoard();
+    }
+
+    private void refreshRollButtonState() {
+        if (rollDiceButton == null) return;
+        boolean canRoll = !isBusy() && (controller == null
+                || controller.getPhase() == GameController.TurnPhase.WAITING_FOR_ROLL);
+        if (rollDiceButton.isEnabled() != canRoll) {
+            rollDiceButton.setEnabled(canRoll);
+            rollDiceButton.repaint();
+        }
+    }
+
+    public void updateBoard(List<Player> players) {
+        List<Player> list = (players != null) ? new ArrayList<>(players) : new ArrayList<>();
+        detectMovedOrCapturedPieces(list);
+        this.domainPlayers = list;
+        refreshRollButtonState();
         if (frame != null) frame.repaint();
     }
 
     public void showDice(int diceValue) {
         this.lastDiceValue = diceValue;
+        syncPlayersFromController();
+        if (rollDiceButton != null) {
+            rollDiceButton.setEnabled(false);
+        }
+        if (diceRollView != null && diceValue >= 1 && diceValue <= 6) {
+            diceRollView.setLocation(
+                    (gamePanel.getWidth() > 0 ? gamePanel.getWidth() : Theme.WIN_W) / 2 - DICE_PANEL_SIZE / 2,
+                    (gamePanel.getHeight() > 0 ? gamePanel.getHeight() : Theme.WIN_H) / 2 - DICE_PANEL_SIZE / 2
+            );
+            gamePanel.setComponentZOrder(diceRollView, 0);
+            diceRollView.playRoll(diceValue, () -> {
+                refreshRollButtonState();
+                if (frame != null) frame.repaint();
+            });
+        } else {
+            refreshRollButtonState();
+            if (frame != null) frame.repaint();
+        }
+    }
+
+    public void highlightValidPieces(List<Piece> validPieces) {
+        this.highlightedPieces = (validPieces != null) ? new ArrayList<>(validPieces) : new ArrayList<>();
+        if (!highlightedPieces.isEmpty()) startAnimTimer();     // pickable pieces bounce while waiting
+        refreshRollButtonState();
         if (frame != null) frame.repaint();
     }
 
-    public void highlightValidPieces(List<model.Piece> validPieces) {
-        this.highlightedPieces = validPieces;
-        if (frame != null) frame.repaint();
-    }
-
-    public void showTurn(model.Player currentPlayer) {
+    public void showTurn(Player currentPlayer) {
         this.activePlayer = currentPlayer;
+        syncPlayersFromController();
+        if (diceRollView != null && currentPlayer != null && currentPlayer.getColor() != null) {
+            diceRollView.setAccentColor(colorFor(currentPlayer.getColor()));
+        }
+        refreshRollButtonState();
         if (frame != null) frame.repaint();
     }
 
     public void showMessage(String message) {
-        this.statusMessage = message;
+        this.statusMessage = (message != null) ? message : "";
+        syncPlayersFromController();
+        refreshRollButtonState();
         if (frame != null) frame.repaint();
     }
 
-    public void showGameOver(List<model.Player> rankedPlayers) {
-        this.statusMessage = "Game Over!";
+    public void showGameOver(List<Player> rankedPlayers) {
+        this.statusMessage = "game over!";
+        syncPlayersFromController();
+        if (rollDiceButton != null) {
+            rollDiceButton.setEnabled(false);
+        }
         if (frame != null) frame.repaint();
     }
 
     public void displayWindow() {
         frame = Theme.createFrame("LUDO Chess - Game");
 
-        JPanel gamePanel = new JPanel(null) {
+        gamePanel = new JPanel(null) {
             @Override
             protected void paintComponent(Graphics g) {
                 super.paintComponent(g);
+
                 Graphics2D g2d = (Graphics2D) g.create();
-                g2d.setRenderingHint(RenderingHints.KEY_INTERPOLATION,
-                        RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+
+                g2d.setRenderingHint(
+                        RenderingHints.KEY_INTERPOLATION,
+                        RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR
+                );
 
                 g2d.setColor(Theme.BACKGROUND);
                 g2d.fillRect(0, 0, getWidth(), getHeight());
 
                 if (boardImage != null) {
-                    g2d.drawImage(boardImage, 0, 0, getWidth(), getHeight(), null);
+                    g2d.drawImage(
+                            boardImage,
+                            0,
+                            0,
+                            getWidth(),
+                            getHeight(),
+                            null
+                    );
                 }
 
                 drawCornerPlayers(g2d, getWidth(), getHeight());
+                drawHudInfo(g2d);
+                drawPieces(g2d);
+                drawCaptureEffect(g2d);
+                if (CALIBRATION_MODE) {
+                    drawCalibrationOverlay(g2d);
+                }
+
                 g2d.dispose();
             }
         };
-        gamePanel.setPreferredSize(new Dimension(Theme.WIN_W, Theme.WIN_H));
+
+        gamePanel.setPreferredSize(
+                new Dimension(Theme.WIN_W, Theme.WIN_H)
+        );
+        gamePanel.setFocusable(true);
+
+        addActionButtons();
+        addPieceClickListener();
+        if (CALIBRATION_MODE) {
+            addCalibrationKeyListener();
+        }
+        refreshRollButtonState();
 
         Theme.showFrame(frame, gamePanel);
+        if (CALIBRATION_MODE) {
+            SwingUtilities.invokeLater(() -> {
+                gamePanel.requestFocusInWindow();
+                System.out.println("[CALIBRATION] Keys: 1=TRACK (0..39), 2=BASE (0..3), 3=HOME (0..5) | G/R/Y/B=color | Backspace=undo");
+            });
+        }
+    }
+
+    private void addCalibrationKeyListener() {
+        gamePanel.addKeyListener(new KeyAdapter() {
+            @Override
+            public void keyPressed(KeyEvent e) {
+                switch (Character.toUpperCase(e.getKeyChar())) {
+                    case '1':
+                        pickTarget = PickTarget.TRACK;
+                        System.out.println("[CALIBRATION] Mode -> TRACK (next index = " + nextTrackIndex + ")");
+                        break;
+                    case '2':
+                        pickTarget = PickTarget.BASE;
+                        System.out.println("[CALIBRATION] Mode -> BASE " + pickColor + " (next index = " + nextBaseIndex + ")");
+                        break;
+                    case '3':
+                        pickTarget = PickTarget.HOME;
+                        System.out.println("[CALIBRATION] Mode -> HOME " + pickColor + " (next index = " + nextHomeIndex + ")");
+                        break;
+                    case 'G':
+                        pickColor = PlayerColor.GREEN;
+                        nextBaseIndex = 0;
+                        nextHomeIndex = 0;
+                        System.out.println("[CALIBRATION] Color -> GREEN");
+                        break;
+                    case 'R':
+                        pickColor = PlayerColor.RED;
+                        nextBaseIndex = 0;
+                        nextHomeIndex = 0;
+                        System.out.println("[CALIBRATION] Color -> RED");
+                        break;
+                    case 'Y':
+                        pickColor = PlayerColor.YELLOW;
+                        nextBaseIndex = 0;
+                        nextHomeIndex = 0;
+                        System.out.println("[CALIBRATION] Color -> YELLOW");
+                        break;
+                    case 'B':
+                        pickColor = PlayerColor.BLUE;
+                        nextBaseIndex = 0;
+                        nextHomeIndex = 0;
+                        System.out.println("[CALIBRATION] Color -> BLUE");
+                        break;
+                    case KeyEvent.VK_BACK_SPACE:
+                        if (pickTarget == PickTarget.TRACK && nextTrackIndex > 0) {
+                            nextTrackIndex--;
+                            customTrackPoints[nextTrackIndex] = null;
+                        } else if (pickTarget == PickTarget.BASE && nextBaseIndex > 0) {
+                            nextBaseIndex--;
+                            customBasePoints.get(pickColor)[nextBaseIndex] = null;
+                        } else if (pickTarget == PickTarget.HOME && nextHomeIndex > 0) {
+                            nextHomeIndex--;
+                            customHomePoints.get(pickColor)[nextHomeIndex] = null;
+                        }
+                        if (!pickedPreviewLines.isEmpty()) {
+                            pickedPreviewLines.remove(pickedPreviewLines.size() - 1);
+                        }
+                        System.out.println("[CALIBRATION] Undid last point");
+                        break;
+                    default:
+                        return;
+                }
+                if (frame != null) frame.repaint();
+            }
+        });
+    }
+
+    private void handleCalibrationClick(Point pt) {
+        String key;
+        if (pickTarget == PickTarget.TRACK) {
+            int idx = Math.floorMod(nextTrackIndex++, TRACK_SIZE);
+            customTrackPoints[idx] = new Point(pt.x, pt.y);
+            key = "track." + idx;
+        } else if (pickTarget == PickTarget.BASE) {
+            Point[] arr = customBasePoints.get(pickColor);
+            int idx = Math.floorMod(nextBaseIndex++, arr.length);
+            arr[idx] = new Point(pt.x, pt.y);
+            key = "base." + pickColor.name() + "." + idx;
+            if (nextBaseIndex >= arr.length) nextBaseIndex = 0;
+        } else {
+            Point[] arr = customHomePoints.get(pickColor);
+            int idx = Math.floorMod(nextHomeIndex++, arr.length);
+            arr[idx] = new Point(pt.x, pt.y);
+            key = "home." + pickColor.name() + "." + idx;
+            if (nextHomeIndex >= arr.length) nextHomeIndex = 0;
+        }
+
+        String line = key + "=" + pt.x + "," + pt.y;
+        System.out.println(line);
+        pickedPreviewLines.add(line);
+        if (frame != null) frame.repaint();
+    }
+
+    private void drawCalibrationOverlay(Graphics2D g2d) {
+        Graphics2D g = (Graphics2D) g2d.create();
+        g.setColor(new Color(20, 28, 38, 215));
+        g.fillRect(16, 360, 290, 140);
+        g.setColor(Theme.ACCENT);
+        g.drawRect(16, 360, 290, 140);
+
+        g.setColor(Color.WHITE);
+        g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 12));
+        g.drawString("PICK MODE: " + pickTarget + " (" + pickColor + ")", 26, 382);
+        g.drawString("1=TRACK 2=BASE 3=HOME | G/R/Y/B", 26, 402);
+
+        int nextIdx = (pickTarget == PickTarget.TRACK) ? nextTrackIndex
+                : (pickTarget == PickTarget.BASE) ? nextBaseIndex : nextHomeIndex;
+        g.drawString("Next index: " + nextIdx, 26, 422);
+
+        int start = Math.max(0, pickedPreviewLines.size() - 3);
+        int y = 446;
+        for (int i = start; i < pickedPreviewLines.size(); i++) {
+            g.drawString(pickedPreviewLines.get(i), 26, y);
+            y += 18;
+        }
+
+        g.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 10));
+        for (int i = 0; i < customTrackPoints.length; i++) {
+            Point p = customTrackPoints[i];
+            if (p != null) {
+                g.setColor(new Color(255, 90, 90));
+                g.fillOval(p.x - 4, p.y - 4, 8, 8);
+                g.drawString(String.valueOf(i), p.x + 5, p.y - 2);
+            }
+        }
+        g.dispose();
+    }
+
+    private void addActionButtons() {
+        rollDiceButton = new PixelButton(
+                "roll",
+                ROLL_BTN_X,
+                ROLL_BTN_Y,
+                ACTION_BTN_W,
+                ACTION_BTN_H
+        );
+        rollDiceButton.addActionListener(e -> {
+            if (controller != null) {
+                controller.rollDice();
+            } else {
+                System.out.println("Roll dice clicked (controller not set)");
+            }
+        });
+
+        exitButton = new PixelButton(
+                "exit",
+                EXIT_BTN_X,
+                EXIT_BTN_Y,
+                ACTION_BTN_W,
+                ACTION_BTN_H
+        );
+        exitButton.addActionListener(e -> {
+            if (controller != null) {
+                controller.exitGame();
+            } else {
+                System.out.println("Exit clicked (controller not set)");
+                closeWindow();
+            }
+        });
+
+        diceRollView = new DiceRollView(
+                DICE_PANEL_X,
+                DICE_PANEL_Y,
+                DICE_PANEL_SIZE
+        );
+
+        gamePanel.add(rollDiceButton);
+        gamePanel.add(exitButton);
+        gamePanel.add(diceRollView);
+        gamePanel.setComponentZOrder(diceRollView, 0);
+    }
+
+    private void addPieceClickListener() {
+        MouseAdapter pointerHandler = new MouseAdapter() {
+            @Override
+            public void mouseClicked(MouseEvent e) {
+                if (!SwingUtilities.isLeftMouseButton(e)) return;
+                gamePanel.requestFocusInWindow();
+                Point clickPt = e.getPoint();
+
+                if (CALIBRATION_MODE) {
+                    boolean clickedAction = (rollDiceButton != null && rollDiceButton.getBounds().contains(clickPt))
+                            || (exitButton != null && exitButton.getBounds().contains(clickPt));
+                    if (!clickedAction) {
+                        handleCalibrationClick(clickPt);
+                        return;
+                    }
+                }
+
+                if (isBusy()) return;       // dice rolling or a piece still hopping
+
+                for (Map.Entry<Piece, Rectangle> entry : clickablePieceBounds.entrySet()) {
+                    Piece piece = entry.getKey();
+                    Rectangle bounds = entry.getValue();
+                    if (bounds.contains(clickPt) && isPieceHighlighted(piece)) {
+                        if (controller != null) {
+                            boolean moved = controller.movePiece(piece);
+                            System.out.println("[GameView] movePiece #" + piece.getPieceNumber()
+                                    + " (" + piece.getColor() + ") -> moved=" + moved
+                                    + ", state=" + piece.getState() + ", pos=" + piece.getPosition());
+                            if (moved) {
+                                highlightedPieces.clear();
+                                syncPlayersFromController();     // detects the move and starts the animation
+                                refreshRollButtonState();
+                                if (frame != null) frame.repaint();
+                            }
+                        } else {
+                            System.out.println("Move piece #" + piece.getPieceNumber() + " (" + piece.getColor() + ")");
+                        }
+                        break;
+                    }
+                }
+            }
+
+            @Override
+            public void mouseMoved(MouseEvent e) {
+                if (CALIBRATION_MODE) {
+                    gamePanel.setCursor(Cursor.getPredefinedCursor(Cursor.CROSSHAIR_CURSOR));
+                    return;
+                }
+                boolean overClickable = false;
+                boolean idle = !isBusy();
+                for (Map.Entry<Piece, Rectangle> entry : clickablePieceBounds.entrySet()) {
+                    if (idle && entry.getValue().contains(e.getPoint()) && isPieceHighlighted(entry.getKey())) {
+                        overClickable = true;
+                        break;
+                    }
+                }
+                gamePanel.setCursor(Cursor.getPredefinedCursor(
+                        overClickable ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR
+                ));
+            }
+        };
+
+        gamePanel.addMouseListener(pointerHandler);
+        gamePanel.addMouseMotionListener(pointerHandler);
+    }
+
+    private boolean isPieceHighlighted(Piece piece) {
+        if (piece == null || highlightedPieces == null) return false;
+        return highlightedPieces.contains(piece);
+    }
+
+    private void drawHudInfo(Graphics2D g2d) {
+        PixelFont font = PixelFont.getInstance();
+
+        String turnText = (activePlayer != null && activePlayer.getName() != null)
+                ? "turn " + activePlayer.getName().toLowerCase()
+                : "";
+        String diceText = (lastDiceValue > 0)
+                ? "dice " + lastDiceValue
+                : "";
+
+        int hudX = SLOT_MARGIN_X;
+        int hudY = SLOT_MARGIN_Y + SLOT_H + 24;
+
+        if (!turnText.isEmpty()) {
+            font.drawText(g2d, turnText, hudX, hudY, 1, LABEL_SPACING, LABEL_WORD_SPACING, Color.WHITE);
+            hudY += 34;
+        }
+        if (!diceText.isEmpty()) {
+            font.drawText(g2d, diceText, hudX, hudY, 1, LABEL_SPACING, LABEL_WORD_SPACING, Theme.ACCENT);
+            hudY += 34;
+        }
+        if (statusMessage != null && !statusMessage.isEmpty()) {
+            for (String line : wrapText(font, statusMessage.toLowerCase(), HUD_MAX_W)) {
+                font.drawText(g2d, line, hudX, hudY, 1, LABEL_SPACING, LABEL_WORD_SPACING, Color.WHITE);
+                hudY += HUD_LINE_H;
+            }
+        }
+    }
+
+    /** Splits text on spaces so that no line is wider than maxWidth (in the pixel font). */
+    private List<String> wrapText(PixelFont font, String text, int maxWidth) {
+        List<String> lines = new ArrayList<>();
+        StringBuilder line = new StringBuilder();
+        for (String word : text.split(" ")) {
+            if (word.isEmpty()) continue;
+            String candidate = (line.length() == 0) ? word : line + " " + word;
+            boolean tooWide = font.getTextWidth(candidate, 1, LABEL_SPACING, LABEL_WORD_SPACING) > maxWidth;
+            if (tooWide && line.length() > 0) {
+                lines.add(line.toString());
+                line = new StringBuilder(word);
+            } else {
+                line = new StringBuilder(candidate);
+            }
+        }
+        if (line.length() > 0) lines.add(line.toString());
+        return lines;
+    }
+
+    private void drawPieces(Graphics2D g2d) {
+        clickablePieceBounds.clear();
+        List<Player> playersToDraw = getEffectivePlayers();
+        if (playersToDraw.isEmpty()) return;
+
+        long now = nowMs();
+        boolean canPick = !isBusy();
+
+        Graphics2D g = (Graphics2D) g2d.create();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_BILINEAR);
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_ON);
+
+        // 1) work out where every piece is right now
+        List<PieceDraw> draws = new ArrayList<>();
+        for (Player player : playersToDraw) {
+            if (player == null || player.getPieces() == null) continue;
+
+            for (Piece piece : player.getPieces()) {
+                if (piece == null) continue;
+
+                PieceAnimation anim = anims.get(piece);
+                if (piece.isFinished() && anim == null) continue;   // a finished piece stays visible until its last hop ends
+
+                if (anim != null) {
+                    PieceAnimation.Pose pose = anim.poseAt(now);
+                    draws.add(new PieceDraw(piece, pose.x, pose.y, pose.lift, pose.scaleX, pose.scaleY,
+                            anim.hopHeight(), anim.isInFront() ? 2 : 1, false));
+                    anim.paintDust(g, now);
+                } else {
+                    Point anchor = resolvePieceAnchor(piece);
+                    clickablePieceBounds.put(piece, new Rectangle(
+                            anchor.x - PIECE_W / 2,
+                            anchor.y - PIECE_H + FOOT_OFFSET_Y,
+                            PIECE_W,
+                            PIECE_H
+                    ));
+
+                    boolean pickable = canPick && isPieceHighlighted(piece);
+                    double bounce = pickable ? 4 * (0.5 + 0.5 * Math.sin(now / 130.0)) : 0;
+                    draws.add(new PieceDraw(piece, anchor.x, anchor.y, bounce, 1, 1,
+                            WALK_HOP_HEIGHT, 0, pickable));
+                }
+            }
+        }
+
+        // 2) ground layer: shadows (and the "you can pick me" ring)
+        for (PieceDraw d : draws) {
+            drawShadow(g, d.x, d.y, d.lift, d.hopHeight);
+            if (d.pickable) {
+                g.setColor(Color.WHITE);
+                g.setStroke(new BasicStroke(3));
+                g.drawOval((int) Math.round(d.x - 30), (int) Math.round(d.y - 7), 60, 18);
+            }
+        }
+
+        // 3) sprites, back to front (lower on screen = closer = drawn later)
+        draws.sort(Comparator.<PieceDraw>comparingInt(d -> d.layer).thenComparingDouble(d -> d.y));
+        for (PieceDraw d : draws) {
+            double w = PIECE_W * d.scaleX;
+            double h = PIECE_H * d.scaleY;
+            double left = d.x - w / 2.0;
+            double top = d.y + FOOT_OFFSET_Y - d.lift - h;
+
+            BufferedImage sprite = staticSprites.get(d.piece.getColor());
+            if (sprite != null) {
+                AffineTransform at = new AffineTransform();
+                at.translate(left, top);
+                at.scale(w / sprite.getWidth(), h / sprite.getHeight());
+                g.drawImage(sprite, at, null);
+            } else {
+                g.setColor(colorFor(d.piece.getColor()));
+                g.fillOval((int) left + 4, (int) top + 8, (int) w - 8, (int) h - 16);
+            }
+        }
+        g.dispose();
+    }
+
+    /** Soft ellipse on the ground; smaller and lighter the higher the piece is. */
+    private void drawShadow(Graphics2D g, double x, double y, double lift, double hopHeight) {
+        double k = 1 - 0.45 * Math.min(1.0, lift / Math.max(1.0, hopHeight));
+        int w = (int) Math.round(PIECE_W * 0.62 * k);
+        int h = Math.max(4, w / 4);
+        g.setColor(new Color(20, 30, 50, (int) Math.round(70 * k)));
+        g.fillOval((int) Math.round(x - w / 2.0), (int) Math.round(y + 2 - h / 2.0), w, h);
+    }
+
+    private void drawCaptureEffect(Graphics2D g2d) {
+        long now = nowMs();
+        for (CaptureEffect e : captureEffects) {
+            long age = now - e.startMs;
+            if (age < 0 || age > CAPTURE_EFFECT_MS) continue;
+
+            float progress = age / (float) CAPTURE_EFFECT_MS;
+            int radius = 14 + (int) (progress * 26);
+            int alpha = (int) (255 * (1.0f - 0.8f * progress));
+            int cx = e.center.x;
+            int cy = e.center.y - 28;                  // middle of the piece, not its feet
+
+            Graphics2D fx = (Graphics2D) g2d.create();
+            fx.setColor(new Color(Theme.ACCENT.getRed(), Theme.ACCENT.getGreen(), Theme.ACCENT.getBlue(), alpha));
+            fx.setStroke(new BasicStroke(3));
+            fx.drawOval(cx - radius, cy - radius, radius * 2, radius * 2);
+
+            fx.setColor(new Color(e.color.getRed(), e.color.getGreen(), e.color.getBlue(), alpha));
+            fx.setStroke(new BasicStroke(2));
+            int d = radius + 6;
+            fx.drawLine(cx - d, cy - d, cx - 5, cy - 5);
+            fx.drawLine(cx + d, cy - d, cx + 5, cy - 5);
+            fx.drawLine(cx - d, cy + d, cx - 5, cy + 5);
+            fx.drawLine(cx + d, cy + d, cx + 5, cy + 5);
+            fx.dispose();
+        }
+    }
+
+    private List<Player> getEffectivePlayers() {
+        if (!domainPlayers.isEmpty()) {
+            return domainPlayers;
+        }
+        List<Player> fallback = new ArrayList<>();
+        for (GameSetupView.PlayerSetupData data : players) {
+            if (data != null && data.colorName != null) {
+                fallback.add(new Player(
+                        data.slotIndex,
+                        data.name,
+                        PlayerColor.fromString(data.colorName)
+                ));
+            }
+        }
+        return fallback;
+    }
+
+    private Point resolvePieceAnchor(Piece piece) {
+        return resolvePieceAnchorAtPosition(piece, piece.getPosition());
+    }
+
+    private Point resolvePieceAnchorAtPosition(Piece piece, int pos) {
+        PlayerColor color = piece.getColor();
+        int idx = Math.max(0, piece.getPieceNumber() - 1);
+
+        if (pos < 0) {
+            Point[] customBases = customBasePoints.get(color);
+            if (customBases != null && idx < customBases.length && customBases[idx] != null) {
+                Point p = customBases[idx];
+                return new Point(p.x, p.y + BASE_DOWN_OFFSET);
+            }
+            double baseCol;
+            double baseRow;
+            switch (color) {
+                case GREEN:
+                    baseCol = 1.25 + (idx % 2) * 1.4;
+                    baseRow = 1.25 + (idx / 2) * 1.4;
+                    break;
+                case RED:
+                    baseCol = 8.85 + (idx % 2) * 1.4;
+                    baseRow = 1.25 + (idx / 2) * 1.4;
+                    break;
+                case YELLOW:
+                    baseCol = 1.25 + (idx % 2) * 1.4;
+                    baseRow = 8.85 + (idx / 2) * 1.4;
+                    break;
+                case BLUE:
+                default:
+                    baseCol = 8.85 + (idx % 2) * 1.4;
+                    baseRow = 8.85 + (idx / 2) * 1.4;
+                    break;
+            }
+            Point p = gridToPixel(baseCol, baseRow);
+            return new Point(p.x, p.y + BASE_DOWN_OFFSET);
+        }
+
+        if (pos >= GameRules.HOME_POSITION_OFFSET) {
+            int homeIdx = pos - GameRules.HOME_POSITION_OFFSET;
+            Point[] customHomes = customHomePoints.get(color);
+            if (customHomes != null && customHomes.length > 0) {
+                int clamped = Math.max(0, Math.min(customHomes.length - 1, homeIdx));
+                if (customHomes[clamped] != null) {
+                    Point p = customHomes[clamped];
+                    return new Point(p.x, p.y + HOME_DOWN_OFFSET);
+                }
+            }
+            Point[] homeCells = FALLBACK_HOME_GRIDS.get(color);
+            if (homeCells != null && homeCells.length > 0) {
+                int clamped = Math.max(0, Math.min(homeCells.length - 1, homeIdx));
+                Point cell = homeCells[clamped];
+                Point p = gridToPixel(cell.x, cell.y);
+                return new Point(p.x, p.y + HOME_DOWN_OFFSET);
+            }
+        }
+
+        int trackIdx = Math.floorMod(pos, TRACK_SIZE);
+        if (customTrackPoints[trackIdx] != null) {
+            Point p = customTrackPoints[trackIdx];
+            return new Point(p.x, p.y + TRACK_DOWN_OFFSET);
+        }
+        Point cell = FALLBACK_TRACK_GRID[trackIdx];
+        Point p = gridToPixel(cell.x, cell.y);
+        return new Point(p.x, p.y + TRACK_DOWN_OFFSET);
+    }
+
+    private Color colorFor(PlayerColor color) {
+        if (color == null) return Color.WHITE;
+        Color mapped = Theme.PLAYER_COLORS.get(color.name());
+        return (mapped != null) ? mapped : Color.WHITE;
     }
 
     public void closeWindow() {
+        animTimer.stop();
         if (frame != null) frame.dispose();
     }
 
     private Map<String, GameSetupView.PlayerSetupData> playersByColor() {
-        Map<String, GameSetupView.PlayerSetupData> byColor = new LinkedHashMap<>();
+        Map<String, GameSetupView.PlayerSetupData> byColor =
+                new LinkedHashMap<>();
+
         for (GameSetupView.PlayerSetupData p : players) {
             if (p != null && p.colorName != null) {
                 byColor.put(p.colorName.toUpperCase(), p);
             }
         }
+
         return byColor;
     }
 
-    private void drawCornerPlayers(Graphics2D g2d, int panelW, int panelH) {
-        Map<String, GameSetupView.PlayerSetupData> byColor = playersByColor();
+    private void drawCornerPlayers(
+            Graphics2D g2d,
+            int panelW,
+            int panelH
+    ) {
+        Map<String, GameSetupView.PlayerSetupData> byColor =
+                playersByColor();
 
         for (Corner corner : Corner.values()) {
-            GameSetupView.PlayerSetupData player = byColor.get(corner.name());
+            GameSetupView.PlayerSetupData player =
+                    byColor.get(corner.name());
+
             if (player == null) continue;
 
-            int x = corner.left ? SLOT_MARGIN_X : panelW - SLOT_MARGIN_X - SLOT_W;
-            int y = corner.top ? SLOT_MARGIN_Y : panelH - SLOT_MARGIN_Y - SLOT_H;
-            drawPlayerSlot(g2d, Theme.PLAYER_COLORS.get(corner.name()), player, x, y, corner.left);
+            int x = corner.left
+                    ? SLOT_MARGIN_X
+                    : panelW - SLOT_MARGIN_X - SLOT_W;
+
+            int y = corner.top
+                    ? SLOT_MARGIN_Y
+                    : panelH - SLOT_MARGIN_Y - SLOT_H;
+
+            drawPlayerSlot(
+                    g2d,
+                    Theme.PLAYER_COLORS.get(corner.name()),
+                    player,
+                    x,
+                    y,
+                    corner.left
+            );
         }
     }
 
-    private void drawPlayerSlot(Graphics2D g2d, Color accent, GameSetupView.PlayerSetupData player,
-                                int x, int y, boolean alignLeft) {
-        g2d.setColor(SLOT_BG);
-        g2d.fillRect(x, y, SLOT_W, SLOT_H);
-        g2d.setColor(accent);
-        g2d.setStroke(new BasicStroke(SLOT_BORDER));
-        g2d.drawRect(x + 1, y + 1, SLOT_W - 2, SLOT_H - 2);
+    private void drawPlayerSlot(
+            Graphics2D g2d,
+            Color accent,
+            GameSetupView.PlayerSetupData player,
+            int x,
+            int y,
+            boolean alignLeft
+    ) {
+        Graphics2D g = (Graphics2D) g2d.create();
+
+        g.setRenderingHint(
+                RenderingHints.KEY_ANTIALIASING,
+                RenderingHints.VALUE_ANTIALIAS_OFF
+        );
+
+        int w = SLOT_W;
+        int h = SLOT_H;
+
+        int cut = 8;
+        int shadow = 9;
+
+        Color light = mixColor(accent, Color.WHITE, 0.75f);
+        Color dark = mixColor(accent, Color.BLACK, 0.00f);
+
+        g.setColor(new Color(80, 50, 25, 45));
+        g.fillPolygon(
+                pixelShape(
+                        x + shadow,
+                        y + shadow,
+                        w,
+                        h,
+                        cut
+                )
+        );
+
+        g.setColor(dark);
+        g.fillPolygon(
+                pixelShape(x, y, w, h, cut)
+        );
+
+        g.setColor(accent);
+        g.fillPolygon(
+                pixelShape(
+                        x + 3,
+                        y + 3,
+                        w - 6,
+                        h - 6,
+                        cut - 2
+                )
+        );
+
+        g.setColor(light);
+        g.fillRect(x + 8, y + 3, w - 16, 3);
+        g.fillRect(x + 3, y + 8, 3, h - 16);
+        g.fillRect(x + 5, y + 5, 3, 3);
+
+        g.setColor(dark);
+        g.fillRect(x + 8, y + h - 6, w - 16, 3);
+        g.fillRect(x + w - 6, y + 8, 3, h - 16);
+
+        g.setColor(SLOT_BG);
+        g.fillPolygon(
+                pixelShape(
+                        x + 8,
+                        y + 8,
+                        w - 16,
+                        h - 16,
+                        4
+                )
+        );
 
         PixelFont font = PixelFont.getInstance();
+
         String label = player.name.toLowerCase();
+
         int glyphH = GLYPH_CELL_PX * LABEL_SCALE;
-        int textY = y + (SLOT_H - glyphH) / 2 + 3;
+        int textY = y + (h - glyphH) / 2 + 3;
 
-        int textW = font.getTextWidth(label, LABEL_SCALE, LABEL_SPACING, LABEL_WORD_SPACING);
-        int textX = x + (SLOT_W - textW) / 2;
+        int textW = font.getTextWidth(
+                label,
+                LABEL_SCALE,
+                LABEL_SPACING,
+                LABEL_WORD_SPACING
+        );
 
-        font.drawText(g2d, label, textX, textY, LABEL_SCALE, LABEL_SPACING, LABEL_WORD_SPACING, Color.WHITE);
+        int textX = x + (w - textW) / 2;
+
+        font.drawText(
+                g,
+                label,
+                textX,
+                textY,
+                LABEL_SCALE,
+                LABEL_SPACING,
+                LABEL_WORD_SPACING,
+                Color.WHITE
+        );
+
+        g.dispose();
+    }
+
+    private Polygon pixelShape(
+            int x,
+            int y,
+            int w,
+            int h,
+            int cut
+    ) {
+        int s = cut / 2;
+
+        int[] xs = {
+                x + cut,
+                x + w - cut,
+                x + w - cut,
+                x + w - s,
+                x + w - s,
+                x + w,
+                x + w,
+                x + w - s,
+                x + w - s,
+                x + w - cut,
+                x + w - cut,
+                x + cut,
+                x + cut,
+                x + s,
+                x + s,
+                x,
+                x,
+                x + s,
+                x + s,
+                x + cut
+        };
+
+        int[] ys = {
+                y,
+                y,
+                y + s,
+                y + s,
+                y + cut,
+                y + cut,
+                y + h - cut,
+                y + h - cut,
+                y + h - s,
+                y + h - s,
+                y + h,
+                y + h,
+                y + h - s,
+                y + h - s,
+                y + h - cut,
+                y + h - cut,
+                y + cut,
+                y + cut,
+                y + s,
+                y + s
+        };
+
+        return new Polygon(xs, ys, xs.length);
+    }
+
+    private Color mixColor(Color a, Color b, float ratio) {
+        ratio = Math.max(0f, Math.min(1f, ratio));
+
+        int r = (int) (
+                a.getRed() * (1 - ratio)
+                        + b.getRed() * ratio
+        );
+
+        int g = (int) (
+                a.getGreen() * (1 - ratio)
+                        + b.getGreen() * ratio
+        );
+
+        int bl = (int) (
+                a.getBlue() * (1 - ratio)
+                        + b.getBlue() * ratio
+        );
+
+        return new Color(r, g, bl);
     }
 
     public static void main(String[] args) {
         SwingUtilities.invokeLater(() -> {
-            List<GameSetupView.PlayerSetupData> demo = new ArrayList<>();
-            demo.add(new GameSetupView.PlayerSetupData(1, "p1", "GREEN", Theme.PLAYER_COLORS.get("GREEN")));
-            demo.add(new GameSetupView.PlayerSetupData(2, "p2", "RED", Theme.PLAYER_COLORS.get("RED")));
-            demo.add(new GameSetupView.PlayerSetupData(3, "p3", "YELLOW", Theme.PLAYER_COLORS.get("YELLOW")));
-            demo.add(new GameSetupView.PlayerSetupData(4, "p4", "BLUE", Theme.PLAYER_COLORS.get("BLUE")));
+            List<GameSetupView.PlayerSetupData> demo =
+                    new ArrayList<>();
+
+            demo.add(new GameSetupView.PlayerSetupData(
+                    1, "p1", "GREEN",
+                    Theme.PLAYER_COLORS.get("GREEN")
+            ));
+
+            demo.add(new GameSetupView.PlayerSetupData(
+                    2, "p2", "RED",
+                    Theme.PLAYER_COLORS.get("RED")
+            ));
+
+            demo.add(new GameSetupView.PlayerSetupData(
+                    3, "p3", "YELLOW",
+                    Theme.PLAYER_COLORS.get("YELLOW")
+            ));
+
+            demo.add(new GameSetupView.PlayerSetupData(
+                    4, "p4", "BLUE",
+                    Theme.PLAYER_COLORS.get("BLUE")
+            ));
+
             new GameView(demo).displayWindow();
         });
     }
