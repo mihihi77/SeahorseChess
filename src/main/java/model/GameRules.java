@@ -13,9 +13,9 @@ public class GameRules {
 
     private static final Map<PlayerColor, Integer> START_SQUARES = Map.of(
             PlayerColor.GREEN, 0,
-            PlayerColor.RED, 10,
+            PlayerColor.RED, 30,
             PlayerColor.BLUE, 20,
-            PlayerColor.YELLOW, 30
+            PlayerColor.YELLOW, 10
     );
 
     public int getStartSquare(PlayerColor color) {

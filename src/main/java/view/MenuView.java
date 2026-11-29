@@ -1,14 +1,14 @@
 package view;
 
+import controller.GameController;
+import model.Player;
+import model.PlayerColor;
+
 import javax.swing.*;
 import java.awt.*;
 import java.awt.image.BufferedImage;
 import java.util.ArrayList;
 import java.util.List;
-
-import controller.GameController;
-import model.Player;
-import model.PlayerColor;
 
 public class MenuView {
 
@@ -70,6 +70,7 @@ public class MenuView {
         if (mainPanel != null) mainPanel.repaint();
     }
 
+    // ---------------------------------------------------------------- window
 
     public void displayWindow() {
         mainFrame = Theme.createFrame("LUDO Chess");
@@ -157,9 +158,15 @@ public class MenuView {
                         PlayerColor.fromString(data.colorName)
                 ));
             }
+
             GameView gameView = new GameView(setupDataList);
-            controller.GameController controller = new GameController(
-                    domainPlayers, gameView, new dao.GameDAO(), new dao.PlayerDAO());
+            controller.GameController controller = new controller.GameController(
+                    domainPlayers,
+                    gameView,
+                    new dao.GameDAO(),
+                    new dao.PlayerDAO(),
+                    new dao.MoveDAO()
+            );
             controller.startGame();
         }).displayWindow();
     }
