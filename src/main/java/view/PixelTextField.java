@@ -5,7 +5,10 @@ import java.awt.*;
 import java.awt.event.*;
 import java.util.Locale;
 
-/** A single-line text field that renders its text with the pixel font. */
+/**
+ * A single-line text field that renders its text with the pixel font.
+ * Can also act as a password field (setMasked) and fire a callback on Enter (setOnEnter).
+ */
 public class PixelTextField extends JPanel {
 
     private static final int DEFAULT_W = 480;
@@ -17,11 +20,15 @@ public class PixelTextField extends JPanel {
 
     private static final Color FIELD_BG = new Color(20, 28, 48);
     private static final Color BORDER_IDLE = new Color(90, 110, 150);
-    private static final String PLACEHOLDER = "enter name...";
+    private static final String DEFAULT_PLACEHOLDER = "enter name...";
 
     private final StringBuilder text = new StringBuilder();
     private final int maxLength;
     private final Timer blinkTimer;
+
+    private String placeholder = DEFAULT_PLACEHOLDER;
+    private boolean masked = false;
+    private Runnable onEnter;
 
     private boolean focused = false;
     private boolean showCursor = true;
@@ -65,7 +72,12 @@ public class PixelTextField extends JPanel {
         addKeyListener(new KeyAdapter() {
             @Override
             public void keyTyped(KeyEvent e) {
-                handleTyped(Character.toLowerCase(e.getKeyChar()));
+                char raw = e.getKeyChar();
+                if (raw == '\n' || raw == '\r') {
+                    if (onEnter != null) onEnter.run();
+                    return;
+                }
+                handleTyped(Character.toLowerCase(raw));
             }
         });
     }
@@ -85,6 +97,28 @@ public class PixelTextField extends JPanel {
 
     public String getText() {
         return text.toString().trim();
+    }
+
+    public void clear() {
+        text.setLength(0);
+        repaint();
+    }
+
+    /** Text shown (in gray) while the field is empty and not focused. */
+    public void setPlaceholder(String placeholder) {
+        this.placeholder = (placeholder != null) ? placeholder : "";
+        repaint();
+    }
+
+    /** When true the typed characters are drawn as pixel squares (password field). */
+    public void setMasked(boolean masked) {
+        this.masked = masked;
+        repaint();
+    }
+
+    /** Called when the player presses Enter inside the field. */
+    public void setOnEnter(Runnable onEnter) {
+        this.onEnter = onEnter;
     }
 
     private void handleTyped(char c) {
@@ -113,18 +147,31 @@ public class PixelTextField extends JPanel {
         g2d.drawRect(BORDER_INSET, BORDER_INSET, getWidth() - 2 * BORDER_INSET, getHeight() - 2 * BORDER_INSET);
 
         boolean showPlaceholder = text.isEmpty() && !focused;
-        String display = showPlaceholder ? PLACEHOLDER : text.toString();
-        Color textColor = showPlaceholder ? Color.GRAY : Color.WHITE;
 
         PixelFont font = PixelFont.getInstance();
         int scale = (getHeight() >= 56) ? 2 : 1;
         int spacing = (scale == 2) ? -25 : -14;
         int textY = Math.max(4, (getHeight() - 32 * scale) / 2);
 
-        font.drawText(g2d, display, PADDING_X, textY, scale, spacing, textColor);
+        int cursorX;
+        if (showPlaceholder) {
+            font.drawText(g2d, placeholder, PADDING_X, textY, scale, spacing, Color.GRAY);
+            cursorX = PADDING_X + CURSOR_GAP;
+        } else if (masked) {
+            int step = 32 * scale + spacing;
+            int dot = 10 * scale;
+            int centerY = textY + 16 * scale;
+            g2d.setColor(Color.WHITE);
+            for (int i = 0; i < text.length(); i++) {
+                g2d.fillRect(PADDING_X + i * step, centerY - dot / 2, dot, dot);
+            }
+            cursorX = PADDING_X + text.length() * step + CURSOR_GAP;
+        } else {
+            font.drawText(g2d, text.toString(), PADDING_X, textY, scale, spacing, Color.WHITE);
+            cursorX = PADDING_X + font.getTextWidth(text.toString(), scale, spacing) + CURSOR_GAP;
+        }
 
         if (focused && showCursor) {
-            int cursorX = PADDING_X + font.getTextWidth(text.toString(), scale, spacing) + CURSOR_GAP;
             g2d.setColor(Color.WHITE);
             g2d.fillRect(cursorX, textY + 6, 4, 24 * scale);
         }
