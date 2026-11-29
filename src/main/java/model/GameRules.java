@@ -46,29 +46,29 @@ public class GameRules {
             return !hasFriendlyPieceAt(piece.getColor(), startSq, allPlayers);
         }
 
-        // 2. Waiting at the home gate (must roll 6 to enter home column)
-        if (isAtHomeGate(piece)) {
-            if (diceValue != 6) return false;
-            int firstHomePos = HOME_POSITION_OFFSET;
-            return !hasFriendlyPieceAt(piece.getColor(), firstHomePos, allPlayers);
-        }
+        // 2. Moving on main loop (0..39) and into home column (100..105)
+        int newSteps = piece.getStepsTaken() + diceValue;
+        int maxSteps = TRACK_LENGTH + HOME_LENGTH - 1; // 40 + 6 - 1 = 45
 
-        // 3. Moving inside the home column (must not overshoot final square)
-        if (isInHomeColumn(piece)) {
-            int currentHomeIndex = piece.getStepsTaken() - TRACK_LENGTH; // 0..5
-            int targetHomeIndex = currentHomeIndex + diceValue;
-            if (targetHomeIndex >= HOME_LENGTH) return false;
-            int targetPos = HOME_POSITION_OFFSET + targetHomeIndex;
-            return !hasFriendlyPieceAt(piece.getColor(), targetPos, allPlayers);
-        }
-
-        // 4. Moving along the main loop (cannot overshoot the home gate)
-        int targetSteps = piece.getStepsTaken() + diceValue;
-        if (targetSteps > TRACK_LENGTH - 1) {
+        // Exact roll required to reach the final destination square (105)
+        if (newSteps > maxSteps) {
             return false;
         }
-        int targetPos = (getStartSquare(piece.getColor()) + targetSteps) % TRACK_LENGTH;
-        return !hasFriendlyPieceAt(piece.getColor(), targetPos, allPlayers);
+
+        int targetPos;
+        if (newSteps >= TRACK_LENGTH) {
+            targetPos = HOME_POSITION_OFFSET + (newSteps - TRACK_LENGTH);
+        } else {
+            targetPos = (getStartSquare(piece.getColor()) + newSteps) % TRACK_LENGTH;
+        }
+
+        // Cannot land on your own piece (finished pieces at 105 are no longer ON_BOARD)
+        if (targetPos < HOME_POSITION_OFFSET + HOME_LENGTH - 1
+                && hasFriendlyPieceAt(piece.getColor(), targetPos, allPlayers)) {
+            return false;
+        }
+
+        return true;
     }
 
     public List<Piece> getValidPieces(Player player, int diceValue, List<Player> allPlayers) {
