@@ -4,6 +4,7 @@ package dao;
 import model.GameRecord;
 import model.Player;
 import model.MatchResult;
+import model.LeaderboardEntry;
 
 import java.sql.Connection;
 import java.sql.PreparedStatement;
@@ -267,20 +268,85 @@ public class GameDAO {
     public List<MatchResult> getMatchHistory()
             throws SQLException {
 
+        return readMatchHistory(null);
+    }
+
+    public List<MatchResult> getMatchHistoryByPlayer(int playerId)
+            throws SQLException {
+
+        return readMatchHistory(playerId);
+    }
+
+    private List<MatchResult> readMatchHistory(Integer playerId)
+            throws SQLException {
+
         List<MatchResult> results = new ArrayList<>();
 
         String sql = "SELECT g.game_id, p.player_id, "
                 + "p.username, p.display_name, "
-                + "gp.color_code, gp.final_rank, "
-                + "g.finished_at "
+                + "gp.color_code, gp.final_rank, g.finished_at "
                 + "FROM GAME g "
                 + "JOIN GAME_PLAYER gp "
                 + "ON g.game_id = gp.game_id "
                 + "JOIN PLAYER p "
                 + "ON gp.player_id = p.player_id "
-                + "WHERE g.status = 'COMPLETED' "
-                + "ORDER BY g.finished_at DESC, "
+                + "WHERE g.status = 'COMPLETED' ";
+
+        if (playerId != null) {
+            sql += "AND gp.player_id = ? ";
+        }
+
+        sql += "ORDER BY g.finished_at DESC, "
                 + "g.game_id DESC, gp.final_rank ASC";
+
+        try (
+                Connection conn = DatabaseConnection.getConnection();
+                PreparedStatement stmt = conn.prepareStatement(sql)) {
+
+            if (playerId != null) {
+                stmt.setInt(1, playerId);
+            }
+
+            try (ResultSet rs = stmt.executeQuery()) {
+
+                while (rs.next()) {
+
+                    MatchResult result = new MatchResult(
+                            rs.getInt("game_id"),
+                            rs.getInt("player_id"),
+                            rs.getString("username"),
+                            rs.getString("display_name"),
+                            rs.getString("color_code"),
+                            rs.getInt("final_rank"),
+                            rs.getTimestamp("finished_at"));
+
+                    results.add(result);
+                }
+            }
+        }
+
+        return results;
+    }
+
+    public List<LeaderboardEntry> getLeaderboard()
+            throws SQLException {
+
+        List<LeaderboardEntry> entries = new ArrayList<>();
+
+        String sql = "SELECT p.player_id, p.username, "
+                + "SUM(CASE WHEN gp.final_rank = 1 "
+                + "THEN 1 ELSE 0 END) AS wins, "
+                + "COUNT(*) AS matches_played "
+                + "FROM PLAYER p "
+                + "JOIN GAME_PLAYER gp "
+                + "ON p.player_id = gp.player_id "
+                + "JOIN GAME g ON gp.game_id = g.game_id "
+                + "WHERE g.status = 'COMPLETED' "
+                + "GROUP BY p.player_id, p.username "
+                + "ORDER BY wins DESC, "
+                + "SUM(CASE WHEN gp.final_rank = 1 "
+                + "THEN 1 ELSE 0 END) / COUNT(*) DESC, "
+                + "p.player_id ASC";
 
         try (
                 Connection conn = DatabaseConnection.getConnection();
@@ -289,20 +355,17 @@ public class GameDAO {
 
             while (rs.next()) {
 
-                MatchResult result = new MatchResult(
-                        rs.getInt("game_id"),
+                LeaderboardEntry entry = new LeaderboardEntry(
                         rs.getInt("player_id"),
                         rs.getString("username"),
-                        rs.getString("display_name"),
-                        rs.getString("color_code"),
-                        rs.getInt("final_rank"),
-                        rs.getTimestamp("finished_at"));
+                        rs.getInt("wins"),
+                        rs.getInt("matches_played"));
 
-                results.add(result);
+                entries.add(entry);
             }
         }
 
-        return results;
+        return entries;
     }
 
 }
