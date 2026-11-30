@@ -78,10 +78,9 @@ public class ExitConfirmPanel extends JPanel {
         g2d.setColor(BOX_BORDER);
         g2d.fill(ring);
 
-        PixelFont font = PixelFont.getInstance();
         int cx = getWidth() / 2;
-        font.drawCenteredText(g2d, "are you sure?", cx, boxY + 36, 2, -28, 24, TEXT);
-        font.drawCenteredText(g2d, "the game will end.", cx, boxY + 124, 1, -14, 14, new Color(80, 80, 92));
+        UiFont.drawCentered(g2d, UiFont.Face.KA1, 52, "are you sure?", cx, boxY + 70, TEXT);
+        UiFont.drawCentered(g2d, UiFont.Face.ARCADE, 24, "the game will end", cx, boxY + 140, new Color(80, 80, 92));
         g2d.dispose();
     }
 }

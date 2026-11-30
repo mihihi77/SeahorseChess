@@ -62,7 +62,6 @@ public class GameController {
             view.displayWindow();
             view.updateBoard(game.getPlayers());
             view.showTurn(game.getCurrentPlayer());
-            view.showMessage(game.getCurrentPlayer().getName() + "'s turn - roll the die!");
         }
     }
 
@@ -108,14 +107,14 @@ public class GameController {
             phase = TurnPhase.WAITING_FOR_ROLL;
             if (view != null) {
                 view.highlightValidPieces(Collections.emptyList());
+                view.showRolled(current, rolled);                 // the view shows it once the dice has stopped
                 view.showTurn(game.getCurrentPlayer());
-                view.showMessage(current.getName() + " rolled" + rolled + " (no valid moves).");
             }
         } else {
             phase = TurnPhase.WAITING_FOR_MOVE;
             if (view != null) {
                 view.highlightValidPieces(validPieces);
-                view.showMessage(current.getName() + " rolled" + rolled + " - select a piece.");
+                view.showRolled(current, rolled);
             }
         }
 
@@ -207,15 +206,13 @@ public class GameController {
         if (finishedPlayer == null && game.getDie().grantsExtraTurn()) {
             phase = TurnPhase.WAITING_FOR_ROLL;
             if (view != null) {
-                view.showTurn(game.getCurrentPlayer());
-                view.showMessage(current.getName() + " rolled a 6! - roll again!");
+                view.showRollAgain(current);
             }
         } else {
             game.nextTurn();
             phase = TurnPhase.WAITING_FOR_ROLL;
             if (view != null) {
                 view.showTurn(game.getCurrentPlayer());
-                view.showMessage(game.getCurrentPlayer().getName() + "'s turn - roll the die!");
             }
         }
 
@@ -231,6 +228,16 @@ public class GameController {
         } catch (SQLException e) {
             System.err.println("Failed to save completed game: " + e.getMessage());
         }
+    }
+
+    /**
+     * Why this piece cannot be moved right now (shown when the player clicks it),
+     * or null when it is not the owner's move phase or the piece is actually movable.
+     */
+    public String explainWhyNotMovable(Piece piece) {
+        if (piece == null || phase != TurnPhase.WAITING_FOR_MOVE) return null;
+        if (piece.getColor() != game.getCurrentPlayer().getColor()) return null;
+        return game.getRules().explainInvalidMove(piece, game.getDiceValue(), game.getPlayers());
     }
 
     public void exitGame() {

@@ -3,6 +3,7 @@ package view;
 import controller.GameController;
 import model.Player;
 import model.PlayerColor;
+import util.SessionManager;
 
 import javax.swing.*;
 import java.awt.*;
@@ -12,17 +13,15 @@ import java.util.List;
 
 public class MenuView {
 
-    private static final double BUTTON_SCALE = 1.7;
-    private static final int BUTTON_GAP = 4;
+    private static final int BUTTON_GAP = 16;
+    private static final int MENU_BTN_W = 340;
+    private static final int MENU_BTN_H = 80;
     private static final double BUTTON_Y_RATIO = 0.53;
     private static final double WELCOME_Y_RATIO = 0.09;
     private static final int WELCOME_CHAR_DELAY_MS = 120;
     private static final int FALLBACK_FRAME_DELAY_MS = 100;
 
     private static final String BG_GIF_PATH = "resources/menu/mainview.gif";
-    private static final String PLAY_BTN_PATH = "resources/menu/PLAY.png";
-    private static final String SETTING_BTN_PATH = "resources/menu/SETTING.png";
-    private static final String RANK_BTN_PATH = "resources/menu/RANKING.png";
 
     private static final String WELCOME_TEXT = "welcome to";
 
@@ -102,14 +101,18 @@ public class MenuView {
                     g2d.drawImage(frame, 0, 0, getWidth(), getHeight(), null);
                 }
 
-                PixelFont.getInstance().drawCenteredText(
-                        g2d,
-                        WELCOME_TEXT.substring(0, visibleCharCount),
-                        getWidth() / 2,
-                        (int) (getHeight() * WELCOME_Y_RATIO),
-                        2, -32, 40,
-                        Color.WHITE
-                );
+                // typed letter by letter, but centered on the whole sentence so it does not shift
+                int size = 60;
+                int fullW = UiFont.width(UiFont.Face.KA1, size, WELCOME_TEXT);
+                UiFont.draw(g2d, UiFont.Face.KA1, size, WELCOME_TEXT.substring(0, visibleCharCount),
+                        (getWidth() - fullW) / 2, (int) (getHeight() * WELCOME_Y_RATIO) + 32, Color.WHITE);
+                Player user = SessionManager.getCurrentUser();
+                if (user != null) {
+                    g2d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+                    g2d.setFont(UiKit.bold(18));
+                    g2d.setColor(new Color(200, 220, 245));
+                    g2d.drawString("Đang đăng nhập: " + user.getName(), 24, getHeight() - 24);
+                }
                 g2d.dispose();
             }
         };
@@ -122,19 +125,23 @@ public class MenuView {
         panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
         panel.setOpaque(false);
 
-        JButton playButton = createImageButton(PLAY_BTN_PATH);
-        JButton settingButton = createImageButton(SETTING_BTN_PATH);
-        JButton rankingButton = createImageButton(RANK_BTN_PATH);
+        JButton playButton = createMenuButton("play");
+        JButton settingButton = createMenuButton("setting");
+        JButton rankingButton = createMenuButton("ranking");
+        JButton historyButton = createMenuButton("history");
 
         playButton.addActionListener(e -> openGameSetup());
         settingButton.addActionListener(e -> System.out.println("Open settings"));
-        rankingButton.addActionListener(e -> System.out.println("Open ranking"));
+        rankingButton.addActionListener(e -> new RankingView().displayWindow());
+        historyButton.addActionListener(e -> new MatchHistoryView().displayWindow());
 
         panel.add(playButton);
         panel.add(Box.createRigidArea(new Dimension(0, BUTTON_GAP)));
         panel.add(settingButton);
         panel.add(Box.createRigidArea(new Dimension(0, BUTTON_GAP)));
         panel.add(rankingButton);
+        panel.add(Box.createRigidArea(new Dimension(0, BUTTON_GAP)));
+        panel.add(historyButton);
         return panel;
     }
 
@@ -160,33 +167,19 @@ public class MenuView {
             }
 
             GameView gameView = new GameView(setupDataList);
-            controller.GameController controller = new controller.GameController(
-                    domainPlayers,
-                    gameView,
-                    new dao.GameDAO(),
-                    new dao.PlayerDAO(),
-                    new dao.MoveDAO()
-            );
-            controller.startGame();
+            GameController gameController = new GameController(domainPlayers, gameView);
+            gameController.startGame();
         }).displayWindow();
     }
 
-    private JButton createImageButton(String path) {
-        ImageIcon raw = new ImageIcon(path);
-        int w = Math.max(1, (int) Math.round(raw.getIconWidth() * BUTTON_SCALE));
-        int h = Math.max(1, (int) Math.round(raw.getIconHeight() * BUTTON_SCALE));
-
-        Image scaled = raw.getImage().getScaledInstance(w, h, Image.SCALE_FAST);
-        JButton btn = new JButton(new ImageIcon(scaled));
-        btn.setPreferredSize(new Dimension(w, h));
-        btn.setMaximumSize(new Dimension(w, h));
+    /** Pixel box with a black border and a light, slightly see-through white inside. */
+    private JButton createMenuButton(String label) {
+        PixelRoundButton btn = new PixelRoundButton(label, 0, 0, MENU_BTN_W, MENU_BTN_H,
+                Color.BLACK, new Color(255, 255, 255, 205), Color.BLACK, 48);
+        Dimension size = new Dimension(MENU_BTN_W, MENU_BTN_H);
+        btn.setPreferredSize(size);
+        btn.setMaximumSize(size);
         btn.setAlignmentX(Component.CENTER_ALIGNMENT);
-        btn.setMargin(new Insets(0, 0, 0, 0));
-        btn.setBorder(BorderFactory.createEmptyBorder());
-        btn.setBorderPainted(false);
-        btn.setContentAreaFilled(false);
-        btn.setFocusPainted(false);
-        btn.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
         return btn;
     }
 
