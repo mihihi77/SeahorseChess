@@ -3,7 +3,6 @@ package view;
 import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
-import java.util.Locale;
 
 /** A single-line text field that renders its text with the pixel font. */
 public class PixelTextField extends JPanel {
@@ -17,7 +16,8 @@ public class PixelTextField extends JPanel {
 
     private static final Color FIELD_BG = new Color(20, 28, 48);
     private static final Color BORDER_IDLE = new Color(90, 110, 150);
-    private static final String PLACEHOLDER = "enter name...";
+    private static final String PLACEHOLDER = "enter name";
+    private static final int TEXT_SIZE = 32;                   // ARCADECLASSIC
 
     private final StringBuilder text = new StringBuilder();
     private final int maxLength;
@@ -88,19 +88,17 @@ public class PixelTextField extends JPanel {
     }
 
     private void handleTyped(char c) {
-        if (c == '\b') {
-            if (!text.isEmpty()) text.deleteCharAt(text.length() - 1);
+        if (c == '\b' || c == 127) {                              // backspace / delete (macOS sends 127)
+            if (text.length() > 0) text.deleteCharAt(text.length() - 1);
         } else if (text.length() < maxLength && isAllowed(c)) {
             text.append(c);
         }
         repaint();
     }
 
-    /** Only characters the pixel font can actually draw are accepted. */
+    /** Only characters ARCADECLASSIC can draw: a-z, 0-9 and space. */
     private static boolean isAllowed(char c) {
-        if (c == ' ') return true;
-        boolean validShape = Character.isLetterOrDigit(c) || c == '-' || c == '_';
-        return validShape && PixelFont.getInstance().supports(c);
+        return c == ' ' || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
     }
 
     @Override
@@ -112,21 +110,18 @@ public class PixelTextField extends JPanel {
         g2d.setStroke(new BasicStroke(3));
         g2d.drawRect(BORDER_INSET, BORDER_INSET, getWidth() - 2 * BORDER_INSET, getHeight() - 2 * BORDER_INSET);
 
-        boolean showPlaceholder = text.isEmpty() && !focused;
+        boolean showPlaceholder = text.length() == 0 && !focused;
         String display = showPlaceholder ? PLACEHOLDER : text.toString();
         Color textColor = showPlaceholder ? Color.GRAY : Color.WHITE;
 
-        PixelFont font = PixelFont.getInstance();
-        int scale = (getHeight() >= 56) ? 2 : 1;
-        int spacing = (scale == 2) ? -25 : -14;
-        int textY = Math.max(4, (getHeight() - 32 * scale) / 2);
-
-        font.drawText(g2d, display, PADDING_X, textY, scale, spacing, textColor);
+        int midY = getHeight() / 2;
+        UiFont.draw(g2d, UiFont.Face.ARCADE, TEXT_SIZE, display, PADDING_X, midY, textColor);
 
         if (focused && showCursor) {
-            int cursorX = PADDING_X + font.getTextWidth(text.toString(), scale, spacing) + CURSOR_GAP;
+            int cursorX = PADDING_X + UiFont.width(UiFont.Face.ARCADE, TEXT_SIZE, text.toString()) + CURSOR_GAP;
+            int cursorH = UiFont.capHeight(UiFont.Face.ARCADE, TEXT_SIZE) + 12;
             g2d.setColor(Color.WHITE);
-            g2d.fillRect(cursorX, textY + 6, 4, 24 * scale);
+            g2d.fillRect(cursorX, midY - cursorH / 2, 4, cursorH);
         }
     }
 }

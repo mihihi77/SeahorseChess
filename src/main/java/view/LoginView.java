@@ -2,8 +2,8 @@ package view;
 
 import dao.PlayerDAO;
 import model.Player;
-import util.PasswordUtil;
-import util.SessionManager;
+import controller.PasswordUtil;
+import controller.SessionManager;
 
 import javax.swing.*;
 import java.awt.*;

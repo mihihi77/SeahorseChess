@@ -14,6 +14,7 @@ import java.awt.event.KeyEvent;
 import java.awt.event.MouseAdapter;
 import java.awt.event.MouseEvent;
 import java.awt.geom.AffineTransform;
+import java.awt.geom.Area;
 import java.awt.image.BufferedImage;
 import java.io.File;
 import java.io.FileInputStream;
@@ -45,9 +46,17 @@ public class GameView {
     private GameController controller;
     private List<Player> domainPlayers = new ArrayList<>();
     private List<Piece> highlightedPieces = new ArrayList<>();
-    private Player activePlayer;
+    private Player activePlayer;                 // the player whose box is blinking
     private int lastDiceValue = 0;
-    private String statusMessage = "";
+
+    // ---- what the message box shows (see showTurn / showRolled / showRollAgain)
+    private enum HudMode { NONE, TURN, ROLL_AGAIN, ROLLED }
+    private HudMode hudMode = HudMode.NONE;
+    private Player hudPlayer;
+    private int hudValue;
+    private String hudNote = "";
+    private final java.util.ArrayDeque<Runnable> hudQueue = new java.util.ArrayDeque<>();
+    private long hudBlockedUntil = 0L;
 
     private static final String BOARD_IMAGE_PATH = "resources/board.png";
     private static final String[] PIECE_SEARCH_DIRS = {
@@ -70,12 +79,18 @@ public class GameView {
     private static final int TURN_MIN_DX = 6;                // squares closer than this horizontally count as vertical
     private static final GameRules GEOMETRY_RULES = new GameRules();   // only used for start squares         // sprites are pre-scaled to 2x the on-screen size
 
-    // ---- HUD: one strip above the board, between the p3 and p1 boxes (board top edge is at y ~ 78)
-    private static final int HUD_MAX_W = 690;
-    private static final int HUD_LINE_H = 34;
-    private static final int HUD_ROW1_Y = 6;                 // "turn p2   dice 6"
-    private static final int HUD_ROW2_Y = 40;                // message
+    // ---- message box in the left column, under the p3 box
+    private static final int HUD_BOX_X = 24;
+    private static final int HUD_BOX_Y = 126;
+    private static final int HUD_BOX_W = 240;
+    private static final int HUD_PAD = 16;
+    private static final int MSG_SIZE = 28;                  // ARCADECLASSIC size of "p1's turn", "p1 rolled"
+    private static final int NOTE_SIZE = 20;
+    private static final int NUMBER_SIZE = 120;              // the rolled number
+    private static final int ROLLED_HOLD_MS = 1200;          // "rolled n" stays at least this long when the turn passes on
+    private static final int PICK_BOUNCE = 8;                // how high a pickable piece hops while waiting
     private static final Color HUD_TEXT = new Color(24, 26, 36);
+    private static final Color HUD_OUTLINE = new Color(24, 30, 48);
     private static final Color DICE_RED = new Color(232, 24, 48);
     private static final Color DICE_OUTLINE = new Color(86, 0, 14);
 
@@ -89,11 +104,11 @@ public class GameView {
 
     // ---- action buttons & center-board dice overlay
     private static final int ACTION_BTN_W = 220;
-    private static final int ACTION_BTN_H = 64;
+    private static final int ACTION_BTN_H = 78;
     private static final int ROLL_BTN_X = Theme.WIN_W - SLOT_MARGIN_X - ACTION_BTN_W;
     private static final int ROLL_BTN_Y = 120;
     private static final int EXIT_BTN_X = Theme.WIN_W - SLOT_MARGIN_X - ACTION_BTN_W;
-    private static final int EXIT_BTN_Y = 224;
+    private static final int EXIT_BTN_Y = 420;
     private static final int DICE_PANEL_SIZE = 132;
     private static final int DICE_PANEL_X = (Theme.WIN_W - DICE_PANEL_SIZE) / 2;
     private static final int DICE_PANEL_Y = (Theme.WIN_H - DICE_PANEL_SIZE) / 2;
@@ -137,7 +152,17 @@ public class GameView {
     }
 
     private final List<GameSetupView.PlayerSetupData> players;
-    private final Map<Piece, Rectangle> clickablePieceBounds = new LinkedHashMap<>();
+    /** What was drawn for each piece in the last frame; used to find the piece under the mouse. */
+    private static final class PieceHit {
+        Piece piece;
+        BufferedImage sprite;
+        double left, top, w, h;
+        boolean flip;
+        boolean pickable;
+    }
+    private final List<PieceHit> pieceHits = new ArrayList<>();      // back to front
+    private final Map<PlayerColor, BufferedImage> whiteSprites = new EnumMap<>(PlayerColor.class);
+    private Piece hoveredPiece;
     private final Map<PlayerColor, BufferedImage> staticSprites = new EnumMap<>(PlayerColor.class);
     private final Map<Piece, Integer> lastKnownPositions = new LinkedHashMap<>();
 
@@ -160,6 +185,8 @@ public class GameView {
     private final Map<Piece, PieceAnimation> anims = new LinkedHashMap<>();
     private final List<CaptureEffect> captureEffects = new ArrayList<>();
     private final Timer animTimer;
+    private final Timer hudTimer;       // waits for the dice, then shows the queued message
+    private final Timer pulseTimer;     // makes the active player's box blink
     private final Map<Piece, Boolean> lastFacingRight = new HashMap<>();
 
     /** A burst drawn on the square where a piece was captured. */
@@ -220,6 +247,10 @@ public class GameView {
         loadCustomBoardPoints();
 
         animTimer = new Timer(FRAME_MS, e -> onAnimTick());
+        hudTimer = new Timer(50, e -> flushHud());
+        pulseTimer = new Timer(70, e -> {
+            if (activePlayer != null) repaintBoard();
+        });
     }
 
     private void loadCustomBoardPoints() {
@@ -587,6 +618,13 @@ public class GameView {
     public void showDice(int diceValue) {
         this.lastDiceValue = diceValue;
         syncPlayersFromController();
+
+        // the roll button was pressed: finish any pending turn text, then clear the box
+        drainHudQueue();
+        hudMode = HudMode.NONE;
+        hudValue = 0;
+        hudNote = "";
+
         if (rollDiceButton != null) {
             rollDiceButton.setEnabled(false);
         }
@@ -598,11 +636,13 @@ public class GameView {
             gamePanel.setComponentZOrder(diceRollView, exitConfirm != null ? 1 : 0);
             diceRollView.playRoll(diceValue, () -> {
                 refreshRollButtonState();
-                if (frame != null) frame.repaint();
+                flushHud();                       // the result may be shown now
+                repaintBoard();
             });
         } else {
             refreshRollButtonState();
-            if (frame != null) frame.repaint();
+            flushHud();
+            repaintBoard();
         }
     }
 
@@ -613,34 +653,92 @@ public class GameView {
         if (frame != null) frame.repaint();
     }
 
-    public void showTurn(Player currentPlayer) {
-        this.activePlayer = currentPlayer;
-        syncPlayersFromController();
-        if (diceRollView != null && currentPlayer != null && currentPlayer.getColor() != null) {
-            diceRollView.setAccentColor(colorFor(currentPlayer.getColor()));
-        }
-        refreshRollButtonState();
-        if (frame != null) frame.repaint();
+    // ------------------------------------------------------------------ message box
+
+    /** Runs now, or once the dice has stopped (a result must never appear before the dice shows it). */
+    private void hudDo(Runnable action) {
+        hudQueue.add(action);
+        flushHud();
     }
 
-    public void showMessage(String message) {
-        this.statusMessage = (message != null) ? message : "";
+    private void flushHud() {
+        while (!hudQueue.isEmpty()) {
+            boolean blocked = (diceRollView != null && diceRollView.isRolling()) || nowMs() < hudBlockedUntil;
+            if (blocked) {
+                if (!hudTimer.isRunning()) hudTimer.start();
+                return;
+            }
+            hudQueue.poll().run();
+        }
+        hudTimer.stop();
+        repaintBoard();
+    }
+
+    private void drainHudQueue() {
+        while (!hudQueue.isEmpty()) hudQueue.poll().run();
+        hudBlockedUntil = 0L;
+        hudTimer.stop();
+    }
+
+    /** "p1's turn": shown at the start of a turn, gone as soon as the roll button is pressed. */
+    public void showTurn(Player currentPlayer) {
         syncPlayersFromController();
-        refreshRollButtonState();
-        if (frame != null) frame.repaint();
+        hudDo(() -> {
+            activePlayer = currentPlayer;
+            hudMode = HudMode.TURN;
+            hudPlayer = currentPlayer;
+            hudValue = 0;
+            hudNote = "";
+            refreshRollButtonState();
+            repaintBoard();
+        });
+    }
+
+    /** "p1 rolls again": after a 6, gone as soon as the roll button is pressed. */
+    public void showRollAgain(Player player) {
+        hudDo(() -> {
+            hudMode = HudMode.ROLL_AGAIN;
+            hudPlayer = player;
+            hudValue = 0;
+            hudNote = "";
+            repaintBoard();
+        });
+    }
+
+    /** "p1 rolled 4": appears when the dice has stopped, stays until the turn moves on. */
+    public void showRolled(Player player, int value) {
+        hudDo(() -> {
+            hudMode = HudMode.ROLLED;
+            hudPlayer = player;
+            hudValue = value;
+            hudNote = "";
+            hudBlockedUntil = nowMs() + ROLLED_HOLD_MS;
+            repaintBoard();
+        });
+    }
+
+    /** A short plain note under the box content (for example why a piece cannot move). */
+    public void showMessage(String message) {
+        hudNote = (message != null) ? message : "";
+        repaintBoard();
     }
 
     public void showGameOver(List<Player> rankedPlayers) {
-        this.statusMessage = "game over!";
         syncPlayersFromController();
         if (rollDiceButton != null) {
             rollDiceButton.setEnabled(false);
         }
-        if (frame != null) frame.repaint();
+        hudDo(() -> {
+            hudMode = HudMode.NONE;
+            hudPlayer = null;
+            hudNote = "game over";
+            repaintBoard();
+        });
     }
 
     public void displayWindow() {
         frame = Theme.createFrame("LUDO Chess - Game");
+        if (!pulseTimer.isRunning()) pulseTimer.start();
 
         gamePanel = new JPanel(null) {
             @Override
@@ -909,25 +1007,35 @@ public class GameView {
 
                 if (isBusy()) return;       // dice rolling or a piece still hopping
 
-                for (Map.Entry<Piece, Rectangle> entry : clickablePieceBounds.entrySet()) {
-                    Piece piece = entry.getKey();
-                    Rectangle bounds = entry.getValue();
-                    if (bounds.contains(clickPt) && isPieceHighlighted(piece)) {
-                        if (controller != null) {
-                            boolean moved = controller.movePiece(piece);
-                            System.out.println("[GameView] movePiece #" + piece.getPieceNumber()
-                                    + " (" + piece.getColor() + ") -> moved=" + moved
-                                    + ", state=" + piece.getState() + ", pos=" + piece.getPosition());
-                            if (moved) {
-                                highlightedPieces.clear();
-                                syncPlayersFromController();     // detects the move and starts the animation
-                                refreshRollButtonState();
-                                if (frame != null) frame.repaint();
-                            }
-                        } else {
-                            System.out.println("Move piece #" + piece.getPieceNumber() + " (" + piece.getColor() + ")");
+                // the piece you point at is the one that moves: the shape of the piece counts, not a box around it
+                boolean handled = false;
+                PieceHit target = hitAt(clickPt, true);
+                if (target != null) {
+                    handled = true;
+                    Piece piece = target.piece;
+                    if (controller != null) {
+                        boolean moved = controller.movePiece(piece);
+                        System.out.println("[GameView] movePiece #" + piece.getPieceNumber()
+                                + " (" + piece.getColor() + ") -> moved=" + moved
+                                + ", state=" + piece.getState() + ", pos=" + piece.getPosition());
+                        if (moved) {
+                            highlightedPieces.clear();
+                            hoveredPiece = null;
+                            syncPlayersFromController();     // detects the move and starts the animation
+                            refreshRollButtonState();
+                            if (frame != null) frame.repaint();
                         }
-                        break;
+                    } else {
+                        System.out.println("Move piece #" + piece.getPieceNumber() + " (" + piece.getColor() + ")");
+                    }
+                }
+
+                // pointed at a piece of the current player that cannot move: say why
+                if (!handled && controller != null) {
+                    PieceHit any = hitAt(clickPt, false);
+                    if (any != null) {
+                        String why = controller.explainWhyNotMovable(any.piece);
+                        if (why != null) showMessage(why);
                     }
                 }
             }
@@ -938,17 +1046,23 @@ public class GameView {
                     gamePanel.setCursor(Cursor.getPredefinedCursor(Cursor.CROSSHAIR_CURSOR));
                     return;
                 }
-                boolean overClickable = false;
-                boolean idle = !isBusy();
-                for (Map.Entry<Piece, Rectangle> entry : clickablePieceBounds.entrySet()) {
-                    if (idle && entry.getValue().contains(e.getPoint()) && isPieceHighlighted(entry.getKey())) {
-                        overClickable = true;
-                        break;
-                    }
+                PieceHit over = isBusy() ? null : hitAt(e.getPoint(), true);
+                Piece now = (over != null) ? over.piece : null;
+                if (now != hoveredPiece) {
+                    hoveredPiece = now;
+                    repaintBoard();
                 }
                 gamePanel.setCursor(Cursor.getPredefinedCursor(
-                        overClickable ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR
+                        over != null ? Cursor.HAND_CURSOR : Cursor.DEFAULT_CURSOR
                 ));
+            }
+
+            @Override
+            public void mouseExited(MouseEvent e) {
+                if (hoveredPiece != null) {
+                    hoveredPiece = null;
+                    repaintBoard();
+                }
             }
         };
 
@@ -956,63 +1070,147 @@ public class GameView {
         gamePanel.addMouseMotionListener(pointerHandler);
     }
 
+    /** Topmost piece whose drawn shape is under the point (a few pixels of slack so thin parts are easy to hit). */
+    private PieceHit hitAt(Point p, boolean onlyPickable) {
+        int[][] probes = {{0, 0}, {-3, 0}, {3, 0}, {0, -3}, {0, 3}};
+        for (int i = pieceHits.size() - 1; i >= 0; i--) {
+            PieceHit h = pieceHits.get(i);
+            if (onlyPickable && !h.pickable) continue;
+            for (int[] d : probes) {
+                if (opaqueAt(h, p.x + d[0], p.y + d[1])) return h;
+            }
+        }
+        return null;
+    }
+
+    private static boolean opaqueAt(PieceHit h, double px, double py) {
+        double u = (px - h.left) / h.w;
+        double v = (py - h.top) / h.h;
+        if (u < 0 || u >= 1 || v < 0 || v >= 1) return false;
+        if (h.flip) u = 1 - u;
+        int ix = (int) (u * h.sprite.getWidth());
+        int iy = (int) (v * h.sprite.getHeight());
+        return ((h.sprite.getRGB(ix, iy) >>> 24) & 0xff) > 60;
+    }
+
+    /** The sprite painted solid white; drawn a few pixels around the hovered piece it forms a white outline. */
+    private BufferedImage whiteSprite(PlayerColor color, BufferedImage src) {
+        return whiteSprites.computeIfAbsent(color, c -> {
+            BufferedImage out = new BufferedImage(src.getWidth(), src.getHeight(), BufferedImage.TYPE_INT_ARGB);
+            for (int y = 0; y < src.getHeight(); y++) {
+                for (int x = 0; x < src.getWidth(); x++) {
+                    int a = (src.getRGB(x, y) >>> 24) & 0xff;
+                    if (a > 0) out.setRGB(x, y, (a << 24) | 0xFFFFFF);
+                }
+            }
+            return out;
+        });
+    }
+
     private boolean isPieceHighlighted(Piece piece) {
         if (piece == null || highlightedPieces == null) return false;
         return highlightedPieces.contains(piece);
     }
 
-    /** Everything the player needs to read sits in one strip above the board. */
-    private void drawHudInfo(Graphics2D g2d) {
-        PixelFont font = PixelFont.getInstance();
-        int cx = Theme.WIN_W / 2;
+    /** One row of the message box. */
+    private static final class HudRow {
+        final int height;
+        final java.util.function.BiConsumer<Graphics2D, Integer> painter;   // (graphics, top y)
 
-        String turnText = (activePlayer != null && activePlayer.getName() != null)
-                ? "turn " + activePlayer.getName().toLowerCase()
-                : "";
-        String diceLabel = (lastDiceValue > 0) ? "dice " : "";
-        String diceNumber = (lastDiceValue > 0) ? String.valueOf(lastDiceValue) : "";
-
-        int turnW = font.getTextWidth(turnText, LABEL_SCALE, LABEL_SPACING, LABEL_WORD_SPACING);
-        int labelW = font.getTextWidth(diceLabel, LABEL_SCALE, LABEL_SPACING, LABEL_WORD_SPACING);
-        int numberW = font.getTextWidth(diceNumber, LABEL_SCALE, LABEL_SPACING, LABEL_WORD_SPACING);
-        int gap = (turnW > 0 && labelW > 0) ? 44 : 0;
-
-        int x = cx - (turnW + gap + labelW + numberW) / 2;
-        if (turnW > 0) {
-            font.drawText(g2d, turnText, x, HUD_ROW1_Y, LABEL_SCALE, LABEL_SPACING, LABEL_WORD_SPACING, HUD_TEXT);
-            x += turnW + gap;
-        }
-        if (labelW > 0) {
-            font.drawText(g2d, diceLabel, x, HUD_ROW1_Y, LABEL_SCALE, LABEL_SPACING, LABEL_WORD_SPACING, HUD_TEXT);
-            x += labelW;
-
-            // the rolled number: red with a dark outline so it jumps out
-            int[][] outline = {{-2, 0}, {2, 0}, {0, -2}, {0, 2}, {-2, -2}, {2, 2}, {-2, 2}, {2, -2}};
-            for (int[] o : outline) {
-                font.drawText(g2d, diceNumber, x + o[0], HUD_ROW1_Y + o[1],
-                        LABEL_SCALE, LABEL_SPACING, LABEL_WORD_SPACING, DICE_OUTLINE);
-            }
-            font.drawText(g2d, diceNumber, x, HUD_ROW1_Y, LABEL_SCALE, LABEL_SPACING, LABEL_WORD_SPACING, DICE_RED);
-        }
-
-        if (statusMessage != null && !statusMessage.isEmpty()) {
-            int y = HUD_ROW2_Y;
-            for (String line : wrapText(font, statusMessage.toLowerCase(), HUD_MAX_W)) {
-                font.drawCenteredText(g2d, line, cx, y, LABEL_SCALE, LABEL_SPACING, LABEL_WORD_SPACING, HUD_TEXT);
-                y += HUD_LINE_H;
-            }
+        HudRow(int height, java.util.function.BiConsumer<Graphics2D, Integer> painter) {
+            this.height = height;
+            this.painter = painter;
         }
     }
 
-    /** Splits text on spaces so that no line is wider than maxWidth (in the pixel font). */
-    private List<String> wrapText(PixelFont font, String text, int maxWidth) {
+    /** The message box under the p3 box: a short header, the rolled number and an optional note. */
+    private void drawHudInfo(Graphics2D g2d) {
+        boolean hasHeader = hudMode != HudMode.NONE && hudPlayer != null;
+        boolean hasNote = hudNote != null && !hudNote.isEmpty();
+        if (!hasHeader && !hasNote) return;
+
+        final UiFont.Face face = UiFont.Face.ARCADE;
+        final int innerW = HUD_BOX_W - 2 * HUD_PAD;
+        final int midX = HUD_BOX_X + HUD_BOX_W / 2;
+        List<HudRow> rows = new ArrayList<>();
+
+        if (hasHeader) {
+            final String name = (hudPlayer.getName() != null) ? hudPlayer.getName().toLowerCase() : "?";
+            final Color nameColor = (hudPlayer.getColor() != null) ? colorFor(hudPlayer.getColor()) : HUD_TEXT;
+
+            String tail;
+            switch (hudMode) {
+                case TURN:       tail = "'s turn"; break;
+                case ROLLED:     tail = " rolled"; break;
+                default:         tail = "";        break;      // ROLL_AGAIN: the name sits alone on its line
+            }
+            final String tailText = tail;
+            rows.add(new HudRow(44, (g, top) -> {
+                int size = UiFont.fit(face, name + tailText, innerW, MSG_SIZE, 12);
+                int total = UiFont.width(face, size, name + tailText);
+                int x = midX - total / 2;
+                int midY = top + 22;
+                UiFont.drawOutlined(g, face, size, name, x, midY, nameColor, HUD_OUTLINE, 2);
+                UiFont.draw(g, face, size, tailText, x + UiFont.width(face, size, name), midY, HUD_TEXT);
+            }));
+
+            if (hudMode == HudMode.ROLL_AGAIN) {
+                rows.add(new HudRow(40, (g, top) ->
+                        UiFont.drawCentered(g, face, MSG_SIZE, "rolls again", midX, top + 20, HUD_TEXT)));
+            }
+            if (hudMode == HudMode.ROLLED) {
+                final String number = String.valueOf(hudValue);
+                int numH = UiFont.capHeight(face, NUMBER_SIZE) + 36;
+                rows.add(new HudRow(numH, (g, top) ->
+                        UiFont.drawCenteredOutlined(g, face, NUMBER_SIZE, number, midX, top + numH / 2,
+                                DICE_RED, DICE_OUTLINE, 4)));
+            }
+        }
+
+        if (hasNote) {
+            if (hasHeader) rows.add(new HudRow(8, (g, top) -> { }));
+            for (String line : wrapWords(face, NOTE_SIZE, hudNote.toLowerCase(), innerW)) {
+                rows.add(new HudRow(30, (g, top) ->
+                        UiFont.drawCentered(g, face, NOTE_SIZE, line, midX, top + 15, HUD_TEXT)));
+            }
+        }
+
+        int contentH = 0;
+        for (HudRow r : rows) contentH += r.height;
+        int boxH = contentH + 2 * HUD_PAD;
+
+        Graphics2D g = (Graphics2D) g2d.create();
+        g.setRenderingHint(RenderingHints.KEY_ANTIALIASING, RenderingHints.VALUE_ANTIALIAS_OFF);
+
+        Area outer = PixelRoundButton.roundArea(HUD_BOX_X, HUD_BOX_Y, HUD_BOX_W, boxH, 4);
+        Area inner = PixelRoundButton.roundArea(HUD_BOX_X + 4, HUD_BOX_Y + 4, HUD_BOX_W - 8, boxH - 8, 2);
+        Area ring = new Area(outer);
+        ring.subtract(inner);
+
+        g.setColor(new Color(80, 50, 25, 45));                       // soft drop shadow like the player boxes
+        g.translate(6, 8);
+        g.fill(outer);
+        g.translate(-6, -8);
+        g.setColor(new Color(255, 255, 255, 195));                   // slightly see-through white
+        g.fill(inner);
+        g.setColor(new Color(30, 36, 56));
+        g.fill(ring);
+
+        int y = HUD_BOX_Y + HUD_PAD;
+        for (HudRow r : rows) {
+            r.painter.accept(g, y);
+            y += r.height;
+        }
+        g.dispose();
+    }
+
+    private List<String> wrapWords(UiFont.Face face, int size, String text, int maxWidth) {
         List<String> lines = new ArrayList<>();
         StringBuilder line = new StringBuilder();
         for (String word : text.split(" ")) {
             if (word.isEmpty()) continue;
             String candidate = (line.length() == 0) ? word : line + " " + word;
-            boolean tooWide = font.getTextWidth(candidate, 1, LABEL_SPACING, LABEL_WORD_SPACING) > maxWidth;
-            if (tooWide && line.length() > 0) {
+            if (line.length() > 0 && UiFont.width(face, size, candidate) > maxWidth) {
                 lines.add(line.toString());
                 line = new StringBuilder(word);
             } else {
@@ -1024,7 +1222,7 @@ public class GameView {
     }
 
     private void drawPieces(Graphics2D g2d) {
-        clickablePieceBounds.clear();
+        pieceHits.clear();
         List<Player> playersToDraw = getEffectivePlayers();
         if (playersToDraw.isEmpty()) return;
 
@@ -1062,19 +1260,13 @@ public class GameView {
                     anim.paintDust(g, now);
                 } else {
                     Point anchor = resolvePieceAnchor(piece);
-                    clickablePieceBounds.put(piece, new Rectangle(
-                            anchor.x - PIECE_W / 2,
-                            anchor.y - PIECE_H + FOOT_OFFSET_Y,
-                            PIECE_W,
-                            PIECE_H
-                    ));
 
                     boolean pickable = canPick && isPieceHighlighted(piece);
-                    double bounce = pickable ? 4 * (0.5 + 0.5 * Math.sin(now / 130.0)) : 0;
+                    double bounce = pickable ? PICK_BOUNCE * (0.5 + 0.5 * Math.sin(now / 170.0)) : 0;
                     boolean right = restFacingRight(piece);
                     lastFacingRight.put(piece, right);
                     draws.add(new PieceDraw(piece, anchor.x, anchor.y, bounce, 1, 1,
-                            WALK_HOP_HEIGHT, 0, pickable, right));
+                            pickable ? PICK_BOUNCE : WALK_HOP_HEIGHT, 0, pickable, right));
                 }
             }
         }
@@ -1083,12 +1275,15 @@ public class GameView {
         for (PieceDraw d : draws) {
             drawShadow(g, d.x, d.y, d.lift, d.hopHeight);
             if (d.pickable) {
+                // the ring is the piece's shadow: it shrinks when the piece hops up and grows when it lands
+                double k = 1 - 0.45 * Math.min(1.0, d.lift / Math.max(1.0, d.hopHeight));
+                int rw = Math.max(14, (int) Math.round(34 * k));
                 int rx = snap(d.x, FX_PIXEL);
                 int ry = snap(d.y + 8, FX_PIXEL);
                 g.setColor(Theme.BACKGROUND);                       // dark edge under the ring
-                strokePixelEllipse(g, rx, ry + FX_PIXEL, 34, 2, FX_PIXEL);
+                strokePixelEllipse(g, rx, ry + FX_PIXEL, rw, 2, FX_PIXEL);
                 g.setColor(Theme.ACCENT);                           // yellow ring
-                strokePixelEllipse(g, rx, ry, 34, 2, FX_PIXEL);
+                strokePixelEllipse(g, rx, ry, rw, 2, FX_PIXEL);
             }
         }
 
@@ -1102,6 +1297,30 @@ public class GameView {
 
             BufferedImage sprite = staticSprites.get(d.piece.getColor());
             if (sprite != null) {
+                // remember the exact shape for mouse picking
+                PieceHit hit = new PieceHit();
+                hit.piece = d.piece;
+                hit.sprite = sprite;
+                hit.left = left;
+                hit.top = top;
+                hit.w = w;
+                hit.h = h;
+                hit.flip = d.facingRight;
+                hit.pickable = d.pickable;
+                pieceHits.add(hit);
+
+                // pointing at a piece you can move: thin white outline around its shape
+                if (d.pickable && d.piece == hoveredPiece) {
+                    BufferedImage white = whiteSprite(d.piece.getColor(), sprite);
+                    int[][] offs = {{-3, 0}, {3, 0}, {0, -3}, {0, 3}, {-2, -2}, {2, -2}, {-2, 2}, {2, 2}};
+                    for (int[] o : offs) {
+                        AffineTransform ow = new AffineTransform();
+                        ow.translate((d.facingRight ? left + w : left) + o[0], top + o[1]);
+                        ow.scale((d.facingRight ? -w : w) / white.getWidth(), h / white.getHeight());
+                        g.drawImage(white, ow, null);
+                    }
+                }
+
                 AffineTransform at = new AffineTransform();
                 // the original art looks left; mirror it when the piece looks right
                 at.translate(d.facingRight ? left + w : left, top);
@@ -1313,6 +1532,8 @@ public class GameView {
 
     public void closeWindow() {
         animTimer.stop();
+        hudTimer.stop();
+        pulseTimer.stop();
         if (frame != null) frame.dispose();
     }
 
@@ -1389,9 +1610,10 @@ public class GameView {
 
         Color slotBg = SLOT_BG;
         Color labelColor = Color.WHITE;
+        float pulse = (float) (0.5 + 0.5 * Math.sin(nowMs() / 150.0));   // 0..1, about once per second
         if (mode > 0) {
-            accent = mixColor(accent, Color.WHITE, 0.15f);
-            slotBg = new Color(54, 78, 110);
+            accent = mixColor(accent, Color.WHITE, 0.10f + 0.45f * pulse);
+            slotBg = mixColor(new Color(54, 78, 110), new Color(120, 150, 190), 0.6f * pulse);
         } else if (mode < 0) {
             accent = mixColor(accent, new Color(110, 112, 120), 0.45f);
             slotBg = new Color(26, 38, 54);
@@ -1400,6 +1622,12 @@ public class GameView {
 
         int cut = 8;
         int shadow = 9;
+
+        if (mode > 0) {                                  // blinking glow around the box of the player who is up
+            g.setColor(new Color(255, 255, 255, (int) (50 + 190 * pulse)));
+            g.setStroke(new BasicStroke(4));
+            g.drawPolygon(pixelShape(x - 5, y - 5, w + 10, h + 10, cut + 2));
+        }
 
         Color light = mixColor(accent, Color.WHITE, 0.75f);
         Color dark = mixColor(accent, Color.BLACK, 0.00f);
@@ -1451,32 +1679,9 @@ public class GameView {
                 )
         );
 
-        PixelFont font = PixelFont.getInstance();
-
         String label = player.name.toLowerCase();
-
-        int glyphH = GLYPH_CELL_PX * LABEL_SCALE;
-        int textY = y + (h - glyphH) / 2 + 3;
-
-        int textW = font.getTextWidth(
-                label,
-                LABEL_SCALE,
-                LABEL_SPACING,
-                LABEL_WORD_SPACING
-        );
-
-        int textX = x + (w - textW) / 2;
-
-        font.drawText(
-                g,
-                label,
-                textX,
-                textY,
-                LABEL_SCALE,
-                LABEL_SPACING,
-                LABEL_WORD_SPACING,
-                labelColor
-        );
+        int labelSize = UiFont.fit(UiFont.Face.KA1, label, w - 48, 34, 16);
+        UiFont.drawCentered(g, UiFont.Face.KA1, labelSize, label, x + w / 2, y + h / 2, labelColor);
 
         g.dispose();
     }

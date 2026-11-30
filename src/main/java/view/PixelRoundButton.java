@@ -17,9 +17,16 @@ public class PixelRoundButton extends JButton {
     private final Color borderColor;
     private final Color fillColor;       // may be translucent
     private final Color textColor;
+    private final int fontSize;          // biggest size the label may use (it shrinks to fit the button)
 
     public PixelRoundButton(String label, int x, int y, int w, int h,
                             Color borderColor, Color fillColor, Color textColor) {
+        this(label, x, y, w, h, borderColor, fillColor, textColor, 44);
+    }
+
+    public PixelRoundButton(String label, int x, int y, int w, int h,
+                            Color borderColor, Color fillColor, Color textColor, int fontSize) {
+        this.fontSize = fontSize;
         this.label = label;
         this.borderColor = borderColor;
         this.fillColor = fillColor;
@@ -53,6 +60,10 @@ public class PixelRoundButton extends JButton {
 
         Color border = enabled ? borderColor : gray(borderColor);
         Color fill = enabled ? fillColor : gray(fillColor);
+        if (isSelected()) {                       // used by tab buttons
+            border = Theme.ACCENT;
+            fill = lighten(fill, 0.35f);
+        }
         if (hover) fill = lighten(fill, 0.25f);
 
         Area outer = roundArea(0, 0, w, h, BLOCK);
@@ -71,9 +82,27 @@ public class PixelRoundButton extends JButton {
         g2d.fillRect(BORDER + 2 * BLOCK, BORDER, w - 2 * BORDER - 4 * BLOCK, BLOCK / 2 + 1);
 
         Color text = enabled ? textColor : gray(textColor);
-        int textY = (h - 64) / 2 - 2 + (pressed ? 3 : 0);
-        PixelFont.getInstance().drawCenteredText(g2d, label, w / 2, textY, 2, -28, 24, text);
+        int midY = h / 2 + (pressed ? 3 : 0);
+        if (hasNonAscii(label)) {
+            // Vietnamese letters do not exist in the pixel font: use the system font
+            int size = Math.max(16, Math.min(26, fontSize / 2));
+            g2d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
+            g2d.setFont(UiKit.bold(size));
+            FontMetrics fm = g2d.getFontMetrics();
+            g2d.setColor(text);
+            g2d.drawString(label, (w - fm.stringWidth(label)) / 2, midY + (fm.getAscent() - fm.getDescent()) / 2);
+        } else {
+            int size = UiFont.fit(UiFont.Face.KA1, label, w - 2 * BORDER - 16, fontSize, 16);
+            UiFont.drawCentered(g2d, UiFont.Face.KA1, size, label, w / 2, midY, text);
+        }
         g2d.dispose();
+    }
+
+    private static boolean hasNonAscii(String text) {
+        for (int i = 0; i < text.length(); i++) {
+            if (text.charAt(i) > 126) return true;
+        }
+        return false;
     }
 
     private static Color gray(Color c) {

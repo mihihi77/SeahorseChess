@@ -6,7 +6,7 @@ import model.GameRecord;
 import model.MatchResult;
 import model.Move;
 import model.Player;
-import util.SessionManager;
+import controller.SessionManager;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
@@ -161,12 +161,35 @@ public class MatchHistoryView {
         }.execute();
     }
 
-    /** DAO call #1: guest -> every game, logged in -> only this player's games. */
+    /**
+     * DAO call #1: guest -> every game, logged in -> only the games this player took part in.
+     * Only getMatchHistory() is needed: the filtering by player is done here, so it works
+     * whatever the by-player method in GameDAO is called (or even if it does not exist).
+     */
     private List<?> loadGames(Player user) throws Exception {
-        if (user == null) {
-            return gameDAO.getMatchHistory();
+        List<?> all = gameDAO.getMatchHistory();
+        if (user == null || all == null) {
+            return all;
         }
-        return gameDAO.getMatchHistoryByPlayer(user.getPlayerId());
+
+        java.util.Set<Integer> myGames = new java.util.HashSet<>();
+        boolean hasPlayerRows = false;
+        for (Object o : all) {
+            if (o instanceof MatchResult) {
+                hasPlayerRows = true;
+                MatchResult r = (MatchResult) o;
+                if (r.getPlayerId() == user.getPlayerId()) myGames.add(r.getGameId());
+            }
+        }
+        if (!hasPlayerRows) {
+            return all;                         // rows are not per player, nothing to filter on
+        }
+
+        List<Object> mine = new ArrayList<>();
+        for (Object o : all) {
+            if (o instanceof MatchResult && myGames.contains(((MatchResult) o).getGameId())) mine.add(o);
+        }
+        return mine;
     }
 
     /** DAO call #2: the GAME_MOVE rows of one game. */

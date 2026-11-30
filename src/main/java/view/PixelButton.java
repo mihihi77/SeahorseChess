@@ -35,13 +35,8 @@ public class PixelButton extends JButton {
         g2d.setStroke(new BasicStroke(selected ? 4 : 3));
         g2d.drawRect(2, 2, getWidth() - 4, getHeight() - 4);
 
-        PixelFont.getInstance().drawCenteredText(
-                g2d, label,
-                getWidth() / 2,
-                Math.max(4, (getHeight() - 48) / 2),
-                2, -28, 24,
-                Color.WHITE
-        );
+        int size = UiFont.fit(UiFont.Face.KA1, label, getWidth() - 40, 44, 16);
+        UiFont.drawCentered(g2d, UiFont.Face.KA1, size, label, getWidth() / 2, getHeight() / 2, Color.WHITE);
         g2d.dispose();
     }
 }

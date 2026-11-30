@@ -3,7 +3,7 @@ package view;
 import controller.GameController;
 import model.Player;
 import model.PlayerColor;
-import util.SessionManager;
+import controller.SessionManager;
 
 import javax.swing.*;
 import java.awt.*;
