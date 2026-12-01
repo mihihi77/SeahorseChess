@@ -328,8 +328,9 @@ public class LoginView {
         return playerDAO.authenticate(username, passwordHash);
     }
 
-    private void register(String username, String displayName, String passwordHash) throws Exception {
-        playerDAO.register(username, displayName, passwordHash);
+    private void register(String username, String displayName,
+                          String passwordHash) throws Exception {
+        playerDAO.register(username, passwordHash);
     }
 
     // ---------------------------------------------------------------- helpers
