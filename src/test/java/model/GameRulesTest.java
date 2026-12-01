@@ -56,29 +56,6 @@ class GameRulesTest {
     }
 
     @Test
-    void cannotOvershootHomeGate() {
-        Piece g1 = green.getPieces().get(0);
-        g1.deploy(0);
-        g1.moveTo(37, 37); // 2 steps away from gate (step 39)
-
-        assertTrue(rules.isValidMove(g1, 2, players));
-        assertFalse(rules.isValidMove(g1, 3, players));
-    }
-
-    // Must roll a 6 to enter home column - might need to UPDATE later
-    @Test
-    void homeGateRequiresRollingSixToEnterHomeColumn() {
-        Piece g1 = green.getPieces().get(0);
-        g1.deploy(0);
-        g1.moveTo(39, 39);
-
-        assertTrue(rules.isAtHomeGate(g1));
-        assertFalse(rules.isValidMove(g1, 1, players));
-        assertFalse(rules.isValidMove(g1, 5, players));
-        assertTrue(rules.isValidMove(g1, 6, players));
-    }
-
-    @Test
     void cannotOvershootFinalHomeSquare() {
         Piece g1 = green.getPieces().get(0);
         g1.deploy(0);

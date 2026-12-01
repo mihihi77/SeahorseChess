@@ -72,6 +72,53 @@ public class GameRules {
         return true;
     }
 
+    public String explainInvalidMove(Piece piece, int diceValue, List<Player> allPlayers) {
+        if (piece == null) {
+            return null;
+        }
+        if (piece.isFinished()) {
+            return "Piece has already finished!";
+        }
+        if (diceValue < 1 || diceValue > 6) {
+            return "Roll the dice first!";
+        }
+
+        // 1. Deploying from base
+        if (piece.isInBase()) {
+            if (!canLeaveStable(diceValue)) {
+                return "Need a 1 or 6 to leave base!";
+            }
+            int startSq = getStartSquare(piece.getColor());
+            if (hasFriendlyPieceAt(piece.getColor(), startSq, allPlayers)) {
+                return "Start square is blocked by your own piece!";
+            }
+            return null;
+        }
+
+        // 2. Moving on main loop and into home column
+        int newSteps = piece.getStepsTaken() + diceValue;
+        int maxSteps = TRACK_LENGTH + HOME_LENGTH - 1; // 45
+
+        if (newSteps > maxSteps) {
+            int exactRollNeeded = maxSteps - piece.getStepsTaken();
+            return "Need exact roll of " + exactRollNeeded + " to finish!";
+        }
+
+        int targetPos;
+        if (newSteps >= TRACK_LENGTH) {
+            targetPos = HOME_POSITION_OFFSET + (newSteps - TRACK_LENGTH);
+        } else {
+            targetPos = (getStartSquare(piece.getColor()) + newSteps) % TRACK_LENGTH;
+        }
+
+        if (targetPos < HOME_POSITION_OFFSET + HOME_LENGTH - 1
+                && hasFriendlyPieceAt(piece.getColor(), targetPos, allPlayers)) {
+            return "Target square is occupied by your own piece!";
+        }
+
+        return null;
+    }
+
     public List<Piece> getValidPieces(Player player, int diceValue, List<Player> allPlayers) {
         List<Piece> valid = new ArrayList<>();
         for (Piece piece : player.getPieces()) {
