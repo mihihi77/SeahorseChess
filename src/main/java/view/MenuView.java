@@ -35,6 +35,7 @@ public class MenuView {
     private JFrame mainFrame;
     private JPanel mainPanel;
     private JPanel buttonPanel;
+    private AuthPanel authPanel;          // login / register pop-up, shown when PLAY is pressed while logged out
 
     public MenuView() {
         background = GifLoader.load(BG_GIF_PATH);
@@ -78,6 +79,10 @@ public class MenuView {
         layoutButtons();
         mainPanel.add(buttonPanel);
 
+        authPanel = new AuthPanel(Theme.WIN_W, Theme.WIN_H, this::openGameSetup, () -> authPanel.close());
+        mainPanel.add(authPanel);
+        mainPanel.setComponentZOrder(authPanel, 0);          // always on top of the buttons
+
         Theme.showFrame(mainFrame, mainPanel);
 
         welcomeTimer.start();
@@ -111,7 +116,7 @@ public class MenuView {
                     g2d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
                     g2d.setFont(UiKit.bold(18));
                     g2d.setColor(new Color(200, 220, 245));
-                    g2d.drawString("Đang đăng nhập: " + user.getName(), 24, getHeight() - 24);
+                    g2d.drawString("Signed in as: " + user.getName(), 24, getHeight() - 24);
                 }
                 g2d.dispose();
             }
@@ -130,7 +135,7 @@ public class MenuView {
         JButton rankingButton = createMenuButton("ranking");
         JButton historyButton = createMenuButton("history");
 
-        playButton.addActionListener(e -> openGameSetup());
+        playButton.addActionListener(e -> onPlayPressed());
         settingButton.addActionListener(e -> System.out.println("Open settings"));
         rankingButton.addActionListener(e -> new RankingView().displayWindow());
         historyButton.addActionListener(e -> new MatchHistoryView().displayWindow());
@@ -149,6 +154,15 @@ public class MenuView {
         Dimension size = buttonPanel.getPreferredSize();
         buttonPanel.setSize(size);
         buttonPanel.setLocation((Theme.WIN_W - size.width) / 2, (int) (Theme.WIN_H * BUTTON_Y_RATIO));
+    }
+
+    /** Logged in already: straight to the setup screen. Otherwise ask for a login (or guest play) first. */
+    private void onPlayPressed() {
+        if (SessionManager.getCurrentUser() != null) {
+            openGameSetup();
+        } else {
+            authPanel.open();
+        }
     }
 
     private void openGameSetup() {

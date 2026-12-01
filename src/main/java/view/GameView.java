@@ -52,6 +52,8 @@ public class GameView {
     // ---- what the message box shows (see showTurn / showRolled / showRollAgain)
     private enum HudMode { NONE, TURN, ROLL_AGAIN, ROLLED }
     private HudMode hudMode = HudMode.NONE;
+    private Player hudNextTurn;                       // "p1's turn" shown under an invalid roll
+    private static final String INVALID_MOVE_NOTE = "invalid move";
     private Player hudPlayer;
     private int hudValue;
     private String hudNote = "";
@@ -109,7 +111,7 @@ public class GameView {
     private static final int ROLL_BTN_Y = 120;
     private static final int EXIT_BTN_X = Theme.WIN_W - SLOT_MARGIN_X - ACTION_BTN_W;
     private static final int EXIT_BTN_Y = 420;
-    private static final int DICE_PANEL_SIZE = 132;
+    private static final int DICE_PANEL_SIZE = 120;           // the dice art is 120 px: drawn 1:1 it stays sharp
     private static final int DICE_PANEL_X = (Theme.WIN_W - DICE_PANEL_SIZE) / 2;
     private static final int DICE_PANEL_Y = (Theme.WIN_H - DICE_PANEL_SIZE) / 2;
 
@@ -622,6 +624,7 @@ public class GameView {
         // the roll button was pressed: finish any pending turn text, then clear the box
         drainHudQueue();
         hudMode = HudMode.NONE;
+        hudNextTurn = null;
         hudValue = 0;
         hudNote = "";
 
@@ -685,10 +688,16 @@ public class GameView {
         syncPlayersFromController();
         hudDo(() -> {
             activePlayer = currentPlayer;
-            hudMode = HudMode.TURN;
-            hudPlayer = currentPlayer;
-            hudValue = 0;
-            hudNote = "";
+            if (hudMode == HudMode.ROLLED && INVALID_MOVE_NOTE.equals(hudNote)) {
+                // the previous player could not move: keep "p4 rolled 3 / invalid move" until the next roll
+                hudNextTurn = currentPlayer;
+            } else {
+                hudMode = HudMode.TURN;
+                hudPlayer = currentPlayer;
+                hudNextTurn = null;
+                hudValue = 0;
+                hudNote = "";
+            }
             refreshRollButtonState();
             repaintBoard();
         });
@@ -707,11 +716,17 @@ public class GameView {
 
     /** "p1 rolled 4": appears when the dice has stopped, stays until the turn moves on. */
     public void showRolled(Player player, int value) {
+        showRolled(player, value, true);
+    }
+
+    /** Same, and when the player has no legal move the box also says "invalid move". */
+    public void showRolled(Player player, int value, boolean canMove) {
         hudDo(() -> {
             hudMode = HudMode.ROLLED;
             hudPlayer = player;
+            hudNextTurn = null;
             hudValue = value;
-            hudNote = "";
+            hudNote = canMove ? "" : INVALID_MOVE_NOTE;
             hudBlockedUntil = nowMs() + ROLLED_HOLD_MS;
             repaintBoard();
         });
@@ -1123,6 +1138,21 @@ public class GameView {
         }
     }
 
+    /** One line: the player's name in the player's color, then a short plain text ("'s turn", " rolled"). */
+    private HudRow headerRow(Player player, String tail, UiFont.Face face, int innerW, int midX) {
+        final String name = (player.getName() != null) ? player.getName().toLowerCase() : "?";
+        final Color nameColor = (player.getColor() != null) ? colorFor(player.getColor()) : HUD_TEXT;
+        final String tailText = tail;
+        return new HudRow(44, (g, top) -> {
+            int size = UiFont.fit(face, name + tailText, innerW, MSG_SIZE, 12);
+            int total = UiFont.width(face, size, name + tailText);
+            int x = midX - total / 2;
+            int midY = top + 22;
+            UiFont.drawOutlined(g, face, size, name, x, midY, nameColor, HUD_OUTLINE, 2);
+            UiFont.draw(g, face, size, tailText, x + UiFont.width(face, size, name), midY, HUD_TEXT);
+        });
+    }
+
     /** The message box under the p3 box: a short header, the rolled number and an optional note. */
     private void drawHudInfo(Graphics2D g2d) {
         boolean hasHeader = hudMode != HudMode.NONE && hudPlayer != null;
@@ -1135,24 +1165,13 @@ public class GameView {
         List<HudRow> rows = new ArrayList<>();
 
         if (hasHeader) {
-            final String name = (hudPlayer.getName() != null) ? hudPlayer.getName().toLowerCase() : "?";
-            final Color nameColor = (hudPlayer.getColor() != null) ? colorFor(hudPlayer.getColor()) : HUD_TEXT;
-
             String tail;
             switch (hudMode) {
                 case TURN:       tail = "'s turn"; break;
                 case ROLLED:     tail = " rolled"; break;
                 default:         tail = "";        break;      // ROLL_AGAIN: the name sits alone on its line
             }
-            final String tailText = tail;
-            rows.add(new HudRow(44, (g, top) -> {
-                int size = UiFont.fit(face, name + tailText, innerW, MSG_SIZE, 12);
-                int total = UiFont.width(face, size, name + tailText);
-                int x = midX - total / 2;
-                int midY = top + 22;
-                UiFont.drawOutlined(g, face, size, name, x, midY, nameColor, HUD_OUTLINE, 2);
-                UiFont.draw(g, face, size, tailText, x + UiFont.width(face, size, name), midY, HUD_TEXT);
-            }));
+            rows.add(headerRow(hudPlayer, tail, face, innerW, midX));
 
             if (hudMode == HudMode.ROLL_AGAIN) {
                 rows.add(new HudRow(40, (g, top) ->
@@ -1173,6 +1192,11 @@ public class GameView {
                 rows.add(new HudRow(30, (g, top) ->
                         UiFont.drawCentered(g, face, NOTE_SIZE, line, midX, top + 15, HUD_TEXT)));
             }
+        }
+
+        if (hudNextTurn != null) {                        // under an invalid roll: whose turn it is now
+            rows.add(new HudRow(10, (g, top) -> { }));
+            rows.add(headerRow(hudNextTurn, "'s turn", face, innerW, midX));
         }
 
         int contentH = 0;

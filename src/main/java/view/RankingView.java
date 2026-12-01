@@ -20,7 +20,7 @@ import java.util.List;
  */
 public class RankingView {
 
-    private static final String[] COLUMNS = {"Hạng", "Tên người chơi", "Số trận thắng", "Tổng số trận", "Tỷ lệ thắng"};
+    private static final String[] COLUMNS = {"Rank", "Player", "Wins", "Games", "Win rate"};
 
     private final GameDAO gameDAO;
     private JFrame frame;
@@ -38,7 +38,7 @@ public class RankingView {
     }
 
     public void displayWindow() {
-        frame = UiKit.childFrame("LUDO Chess - Bảng xếp hạng", 960, 720);
+        frame = UiKit.childFrame("LUDO Chess - Ranking", 960, 720);
         frame.setContentPane(buildContent());
         frame.setVisible(true);
         reload();
@@ -69,9 +69,9 @@ public class RankingView {
 
         JPanel buttons = new JPanel(new FlowLayout(FlowLayout.RIGHT, 12, 0));
         buttons.setOpaque(false);
-        PixelRoundButton refresh = new PixelRoundButton("Làm mới", 0, 0, 170, 52,
+        PixelRoundButton refresh = new PixelRoundButton("Refresh", 0, 0, 170, 52,
                 new Color(22, 101, 52), new Color(134, 239, 172, 200), new Color(14, 70, 36), 36);
-        PixelRoundButton close = new PixelRoundButton("Đóng", 0, 0, 150, 52,
+        PixelRoundButton close = new PixelRoundButton("Close", 0, 0, 150, 52,
                 new Color(150, 20, 38), new Color(252, 129, 129, 200), new Color(110, 12, 28), 36);
         refresh.setPreferredSize(new Dimension(170, 52));
         close.setPreferredSize(new Dimension(150, 52));
@@ -90,7 +90,7 @@ public class RankingView {
 
     private void reload() {
         status.setForeground(UiKit.MUTED);
-        status.setText("Đang tải...");
+        status.setText("Loading...");
         new SwingWorker<List<?>, Void>() {
             @Override
             protected List<?> doInBackground() throws Exception {
@@ -102,11 +102,11 @@ public class RankingView {
                 try {
                     List<Object[]> rows = buildRanking(get());
                     fill(rows);
-                    status.setText(rows.isEmpty() ? "Chưa có trận đấu nào hoàn thành."
-                            : rows.size() + " người chơi");
+                    status.setText(rows.isEmpty() ? "No finished games yet."
+                            : rows.size() + " players");
                 } catch (Exception ex) {
                     status.setForeground(UiKit.BAD);
-                    status.setText("Không tải được dữ liệu: " + ex.getMessage());
+                    status.setText("Could not load the data: " + ex.getMessage());
                 }
             }
         }.execute();

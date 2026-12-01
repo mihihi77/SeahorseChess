@@ -27,8 +27,8 @@ import java.util.List;
  */
 public class MatchHistoryView {
 
-    private static final String[] GAME_COLUMNS = {"Mã trận", "Thời gian", "Kết quả"};
-    private static final String[] MOVE_COLUMNS = {"#", "Người chơi", "Xúc xắc", "Quân", "Từ", "Đến", "Đá quân", "Thời gian"};
+    private static final String[] GAME_COLUMNS = {"Game", "Time", "Result"};
+    private static final String[] MOVE_COLUMNS = {"#", "Player", "Dice", "Piece", "From", "To", "Capture", "Time"};
 
     /** One line of the top table. */
     static final class GameRow {
@@ -68,7 +68,7 @@ public class MatchHistoryView {
     }
 
     public void displayWindow() {
-        frame = UiKit.childFrame("LUDO Chess - Lịch sử đấu", 1100, 800);
+        frame = UiKit.childFrame("LUDO Chess - Match History", 1100, 800);
         frame.setContentPane(buildContent());
         frame.setVisible(true);
         reloadGames();
@@ -108,7 +108,7 @@ public class MatchHistoryView {
         moveTable.getColumnModel().getColumn(1).setPreferredWidth(170);
         moveTable.getColumnModel().getColumn(7).setPreferredWidth(150);
 
-        movesInfo = UiKit.label("Chọn một trận ở bảng trên để xem các nước đi.", 16, UiKit.MUTED);
+        movesInfo = UiKit.label("Select a game in the top table to see its moves.", 16, UiKit.MUTED);
         JPanel bottom = new JPanel(new BorderLayout(0, 6));
         bottom.setOpaque(false);
         bottom.add(movesInfo, BorderLayout.NORTH);
@@ -123,7 +123,7 @@ public class MatchHistoryView {
         content.add(split, BorderLayout.CENTER);
 
         // ---- footer
-        PixelRoundButton close = new PixelRoundButton("Đóng", 0, 0, 150, 52,
+        PixelRoundButton close = new PixelRoundButton("Close", 0, 0, 150, 52,
                 new Color(150, 20, 38), new Color(252, 129, 129, 200), new Color(110, 12, 28), 36);
         close.setPreferredSize(new Dimension(150, 52));
         close.addActionListener(e -> {
@@ -141,7 +141,7 @@ public class MatchHistoryView {
     private void reloadGames() {
         final Player user = SessionManager.getCurrentUser();
         gamesInfo.setForeground(UiKit.TEXT);
-        gamesInfo.setText(user == null ? "Tất cả trận đấu (chưa đăng nhập)" : "Lịch sử của " + user.getName());
+        gamesInfo.setText(user == null ? "All games (not logged in)" : "History of " + user.getName());
 
         new SwingWorker<List<?>, Void>() {
             @Override
@@ -155,7 +155,7 @@ public class MatchHistoryView {
                     showGames(buildGames(get(), playerNames));
                 } catch (Exception ex) {
                     gamesInfo.setForeground(UiKit.BAD);
-                    gamesInfo.setText("Không tải được lịch sử: " + ex.getMessage());
+                    gamesInfo.setText("Could not load the history: " + ex.getMessage());
                 }
             }
         }.execute();
@@ -204,7 +204,7 @@ public class MatchHistoryView {
         moveModel.setRowCount(0);
         loadedGameId = -1;
         movesInfo.setForeground(UiKit.MUTED);
-        movesInfo.setText(rows.isEmpty() ? "Chưa có trận đấu nào." : "Chọn một trận ở bảng trên để xem các nước đi.");
+        movesInfo.setText(rows.isEmpty() ? "No games yet." : "Select a game in the top table to see its moves.");
         if (!rows.isEmpty()) gameTable.setRowSelectionInterval(0, 0);
     }
 
@@ -237,7 +237,7 @@ public class MatchHistoryView {
             StringBuilder sb = new StringBuilder();
             for (MatchResult r : g.results) {
                 if (sb.length() > 0) sb.append("   ");
-                sb.append(r.getFinalRank() > 0 ? "Hạng " + r.getFinalRank() : "Bỏ dở")
+                sb.append(r.getFinalRank() > 0 ? "Rank " + r.getFinalRank() : "Abandoned")
                         .append(": ").append(nameOf(r)).append(" (").append(colorOf(r)).append(")");
             }
             g.summary = sb.toString();
@@ -262,11 +262,11 @@ public class MatchHistoryView {
         if (status == null) return "";
         switch (status.toUpperCase()) {
             case "FINISHED":
-                return "Đã kết thúc";
+                return "Finished";
             case "ABANDONED":
-                return "Bỏ dở";
+                return "Abandoned";
             case "IN_PROGRESS":
-                return "Đang chơi";
+                return "In progress";
             default:
                 return status;
         }
@@ -282,7 +282,7 @@ public class MatchHistoryView {
         loadedGameId = game.gameId;
 
         movesInfo.setForeground(UiKit.MUTED);
-        movesInfo.setText("Đang tải các nước đi của trận #" + game.gameId + "...");
+        movesInfo.setText("Loading the moves of game #" + game.gameId + "...");
         moveModel.setRowCount(0);
 
         new SwingWorker<List<?>, Void>() {
@@ -299,10 +299,10 @@ public class MatchHistoryView {
                     moveModel.setRowCount(0);
                     for (Object[] l : lines) moveModel.addRow(l);
                     movesInfo.setForeground(UiKit.TEXT);
-                    movesInfo.setText("Các nước đi của trận #" + game.gameId + " (" + lines.size() + " nước)");
+                    movesInfo.setText("Moves of game #" + game.gameId + " (" + lines.size() + " moves)");
                 } catch (Exception ex) {
                     movesInfo.setForeground(UiKit.BAD);
-                    movesInfo.setText("Không tải được nước đi: " + ex.getMessage());
+                    movesInfo.setText("Could not load the moves: " + ex.getMessage());
                 }
             }
         }.execute();
@@ -315,11 +315,11 @@ public class MatchHistoryView {
         for (Object o : moves) {
             if (!(o instanceof Move)) continue;
             Move m = (Move) o;
-            String who = names.getOrDefault(m.getPlayerId(), "Người chơi " + m.getPlayerId());
+            String who = names.getOrDefault(m.getPlayerId(), "Player " + m.getPlayerId());
             out.add(new Object[]{
                     m.getMoveNumber(), who, m.getDiceValue(), m.getPieceNumber(),
                     squareText(m.getFromPosition()), squareText(m.getToPosition()),
-                    m.isCapturedOpponent() ? "Có" : "", formatTime(m.getCreatedAt())
+                    m.isCapturedOpponent() ? "Yes" : "", formatTime(m.getCreatedAt())
             });
         }
         out.sort(Comparator.comparingInt(r -> (Integer) r[0]));
@@ -328,9 +328,9 @@ public class MatchHistoryView {
 
     /** -1 = base, 100..105 = home column, otherwise a square of the 40-square track. */
     static String squareText(int position) {
-        if (position < 0) return "Chuồng";
-        if (position >= 100) return "Đích " + (position - 99);
-        return "Ô " + position;
+        if (position < 0) return "Base";
+        if (position >= 100) return "Home " + (position - 99);
+        return "Square " + position;
     }
 
     static String formatTime(Timestamp t) {
