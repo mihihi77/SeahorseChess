@@ -9,13 +9,6 @@ import javax.swing.table.DefaultTableModel;
 import javax.swing.table.JTableHeader;
 import java.awt.*;
 
-/**
- * Colors and small helpers shared by the data screens (login, ranking, match history).
- *
- * These screens contain Vietnamese text, which the two pixel fonts cannot draw,
- * so they use the system sans-serif font and keep the pixel look through colors and borders.
- * Only ASCII titles (LUDO, RANKING, HISTORY) use the KA1 pixel font.
- */
 final class UiKit {
 
     static final Color NAVY = Theme.BACKGROUND;
@@ -33,15 +26,6 @@ final class UiKit {
     private UiKit() {
     }
 
-    static Font font(int size) {
-        return new Font("SansSerif", Font.PLAIN, size);
-    }
-
-    static Font bold(int size) {
-        return new Font("SansSerif", Font.BOLD, size);
-    }
-
-    /** A normal window that only closes itself (the menu keeps running). */
     static JFrame childFrame(String title, int w, int h) {
         JFrame frame = new JFrame(title);
         frame.setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
@@ -53,18 +37,26 @@ final class UiKit {
     }
 
     static JLabel label(String text, int size, Color color) {
-        JLabel l = new JLabel(text);
-        l.setFont(font(size));
+        int pxSize = Math.max(20, size + 6);
+        JLabel l = new JLabel(text) {
+            @Override
+            public Dimension getPreferredSize() {
+                String t = getText();
+                int w = PixelFont.getInstance().width(pxSize, t == null ? "" : t) + 12;
+                return new Dimension(Math.max(40, w), Math.max(26, pxSize + 6));
+            }
+
+            @Override
+            protected void paintComponent(Graphics g) {
+                String t = getText();
+                if (t == null || t.isEmpty()) return;
+                Graphics2D g2d = (Graphics2D) g.create();
+                PixelFont.getInstance().draw(g2d, t, 0, getHeight() / 2, pxSize, getForeground());
+                g2d.dispose();
+            }
+        };
         l.setForeground(color);
         return l;
-    }
-
-    static void styleField(JTextField f) {
-        f.setFont(font(20));
-        f.setBackground(Color.WHITE);
-        f.setForeground(new Color(20, 28, 44));
-        f.setCaretColor(new Color(20, 28, 44));
-        f.setBorder(new CompoundBorder(new LineBorder(new Color(20, 28, 44), 3), new EmptyBorder(4, 10, 4, 10)));
     }
 
     // ------------------------------------------------------------------ tables
@@ -78,8 +70,35 @@ final class UiKit {
         };
     }
 
+    static class PixelTableCellRenderer extends DefaultTableCellRenderer {
+        private final int pxSize;
+        private final int align;
+
+        PixelTableCellRenderer(int pxSize, int align) {
+            this.pxSize = pxSize;
+            this.align = align;
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            String value = getText();
+            setText("");
+            super.paintComponent(g);
+            setText(value);
+
+            if (value == null || value.isEmpty()) return;
+            Graphics2D g2d = (Graphics2D) g.create();
+            PixelFont font = PixelFont.getInstance();
+            int pad = 12;
+            int drawX = (align == SwingConstants.CENTER)
+                    ? (getWidth() - font.width(pxSize, value)) / 2
+                    : pad;
+            font.draw(g2d, value, Math.max(4, drawX), getHeight() / 2, pxSize, getForeground());
+            g2d.dispose();
+        }
+    }
+
     static void styleTable(JTable table) {
-        table.setFont(font(16));
         table.setRowHeight(34);
         table.setForeground(TEXT);
         table.setBackground(PANEL);
@@ -91,7 +110,7 @@ final class UiKit {
         table.setFillsViewportHeight(true);
         table.setFocusable(false);
 
-        DefaultTableCellRenderer body = new DefaultTableCellRenderer() {
+        DefaultTableCellRenderer body = new PixelTableCellRenderer(22, SwingConstants.LEFT) {
             @Override
             public Component getTableCellRendererComponent(JTable t, Object value, boolean selected,
                                                            boolean focus, int row, int col) {
@@ -109,17 +128,15 @@ final class UiKit {
         JTableHeader header = table.getTableHeader();
         header.setReorderingAllowed(false);
         header.setPreferredSize(new Dimension(100, 40));
-        header.setDefaultRenderer(new DefaultTableCellRenderer() {
+        header.setDefaultRenderer(new PixelTableCellRenderer(22, SwingConstants.LEFT) {
             @Override
             public Component getTableCellRendererComponent(JTable t, Object value, boolean selected,
                                                            boolean focus, int row, int col) {
                 super.getTableCellRendererComponent(t, value, false, false, row, col);
                 setBackground(new Color(24, 48, 84));
                 setForeground(Theme.ACCENT);
-                setFont(bold(15));
                 setBorder(new CompoundBorder(
                         new javax.swing.border.MatteBorder(0, 0, 3, 0, Theme.ACCENT), new EmptyBorder(0, 12, 0, 12)));
-                setHorizontalAlignment(col == 0 ? SwingConstants.CENTER : SwingConstants.LEFT);
                 return this;
             }
         });
@@ -134,14 +151,17 @@ final class UiKit {
 
     /** Centers the text of one table column. */
     static void center(JTable table, int column) {
-        DefaultTableCellRenderer base = (DefaultTableCellRenderer) table.getDefaultRenderer(Object.class);
-        table.getColumnModel().getColumn(column).setCellRenderer(new DefaultTableCellRenderer() {
+        table.getColumnModel().getColumn(column).setCellRenderer(new PixelTableCellRenderer(22, SwingConstants.CENTER) {
             @Override
             public Component getTableCellRendererComponent(JTable t, Object value, boolean selected,
                                                            boolean focus, int row, int col) {
-                Component c = base.getTableCellRendererComponent(t, value, selected, false, row, col);
-                ((JLabel) c).setHorizontalAlignment(SwingConstants.CENTER);
-                return c;
+                super.getTableCellRendererComponent(t, value, selected, false, row, col);
+                setBorder(new EmptyBorder(0, 12, 0, 12));
+                if (!selected) {
+                    setBackground(row % 2 == 0 ? PANEL : PANEL_ALT);
+                    setForeground(TEXT);
+                }
+                return this;
             }
         });
     }

@@ -79,14 +79,14 @@ public class GameView {
     private static final int SPRITE_SUPERSAMPLE = 2;
     private static final int FX_PIXEL = 4;                  // one "pixel" of shadows and effects
     private static final int TURN_MIN_DX = 6;                // squares closer than this horizontally count as vertical
-    private static final GameRules GEOMETRY_RULES = new GameRules();   // only used for start squares         // sprites are pre-scaled to 2x the on-screen size
+    private static final GameRules GEOMETRY_RULES = new GameRules();   // only used for start squares
 
     // ---- message box in the left column, under the p3 box
     private static final int HUD_BOX_X = 24;
     private static final int HUD_BOX_Y = 126;
     private static final int HUD_BOX_W = 240;
     private static final int HUD_PAD = 16;
-    private static final int MSG_SIZE = 28;                  // ARCADECLASSIC size of "p1's turn", "p1 rolled"
+    private static final int MSG_SIZE = 28;                  // size of "p1 turn", "p1 rolled"
     private static final int NOTE_SIZE = 20;
     private static final int NUMBER_SIZE = 120;              // the rolled number
     private static final int ROLLED_HOLD_MS = 1200;          // "rolled n" stays at least this long when the turn passes on
@@ -683,7 +683,7 @@ public class GameView {
         hudTimer.stop();
     }
 
-    /** "p1's turn": shown at the start of a turn, gone as soon as the roll button is pressed. */
+    /** "p1 turn": shown at the start of a turn, gone as soon as the roll button is pressed. */
     public void showTurn(Player currentPlayer) {
         syncPlayersFromController();
         hudDo(() -> {
@@ -912,29 +912,28 @@ public class GameView {
         g.setColor(Theme.ACCENT);
         g.drawRect(16, 360, 290, 140);
 
+        PixelFont font = PixelFont.getInstance();
         g.setColor(Color.WHITE);
-        g.setFont(new Font(Font.MONOSPACED, Font.BOLD, 12));
-        g.drawString("PICK MODE: " + pickTarget + " (" + pickColor + ")", 26, 382);
-        g.drawString("1=TRACK 2=BASE 3=HOME | G/R/Y/B", 26, 402);
+        font.draw(g, "pick mode " + pickTarget + " " + pickColor, 26, 382, 16, Color.WHITE);
+        font.draw(g, "1 track 2 base 3 home", 26, 402, 16, Color.WHITE);
 
         int nextIdx = (pickTarget == PickTarget.TRACK) ? nextTrackIndex
                 : (pickTarget == PickTarget.BASE) ? nextBaseIndex : nextHomeIndex;
-        g.drawString("Next index: " + nextIdx, 26, 422);
+        font.draw(g, "next index " + nextIdx, 26, 422, 16, Color.WHITE);
 
         int start = Math.max(0, pickedPreviewLines.size() - 3);
         int y = 446;
         for (int i = start; i < pickedPreviewLines.size(); i++) {
-            g.drawString(pickedPreviewLines.get(i), 26, y);
+            font.draw(g, pickedPreviewLines.get(i), 26, y, 16, Color.WHITE);
             y += 18;
         }
 
-        g.setFont(new Font(Font.MONOSPACED, Font.PLAIN, 10));
         for (int i = 0; i < customTrackPoints.length; i++) {
             Point p = customTrackPoints[i];
             if (p != null) {
                 g.setColor(new Color(255, 90, 90));
                 g.fillOval(p.x - 4, p.y - 4, 8, 8);
-                g.drawString(String.valueOf(i), p.x + 5, p.y - 2);
+                font.draw(g, String.valueOf(i), p.x + 8, p.y - 2, 14, new Color(255, 90, 90));
             }
         }
         g.dispose();
@@ -1138,18 +1137,19 @@ public class GameView {
         }
     }
 
-    /** One line: the player's name in the player's color, then a short plain text ("'s turn", " rolled"). */
-    private HudRow headerRow(Player player, String tail, UiFont.Face face, int innerW, int midX) {
+    /** One line: the player's name in the player's color, then a short plain text (" turn", " rolled"). */
+    private HudRow headerRow(Player player, String tail, int innerW, int midX) {
         final String name = (player.getName() != null) ? player.getName().toLowerCase() : "?";
         final Color nameColor = (player.getColor() != null) ? colorFor(player.getColor()) : HUD_TEXT;
         final String tailText = tail;
+        final PixelFont font = PixelFont.getInstance();
         return new HudRow(44, (g, top) -> {
-            int size = UiFont.fit(face, name + tailText, innerW, MSG_SIZE, 12);
-            int total = UiFont.width(face, size, name + tailText);
+            int size = font.fit(name + tailText, innerW, MSG_SIZE, 12);
+            int total = font.width(size, name + tailText);
             int x = midX - total / 2;
             int midY = top + 22;
-            UiFont.drawOutlined(g, face, size, name, x, midY, nameColor, HUD_OUTLINE, 2);
-            UiFont.draw(g, face, size, tailText, x + UiFont.width(face, size, name), midY, HUD_TEXT);
+            font.drawOutlined(g, name, x, midY, size, nameColor, HUD_OUTLINE, 2);
+            font.draw(g, tailText, x + font.width(size, name), midY, size, HUD_TEXT);
         });
     }
 
@@ -1159,7 +1159,7 @@ public class GameView {
         boolean hasNote = hudNote != null && !hudNote.isEmpty();
         if (!hasHeader && !hasNote) return;
 
-        final UiFont.Face face = UiFont.Face.ARCADE;
+        final PixelFont font = PixelFont.getInstance();
         final int innerW = HUD_BOX_W - 2 * HUD_PAD;
         final int midX = HUD_BOX_X + HUD_BOX_W / 2;
         List<HudRow> rows = new ArrayList<>();
@@ -1167,36 +1167,36 @@ public class GameView {
         if (hasHeader) {
             String tail;
             switch (hudMode) {
-                case TURN:       tail = "'s turn"; break;
+                case TURN:       tail = " turn";   break;
                 case ROLLED:     tail = " rolled"; break;
                 default:         tail = "";        break;      // ROLL_AGAIN: the name sits alone on its line
             }
-            rows.add(headerRow(hudPlayer, tail, face, innerW, midX));
+            rows.add(headerRow(hudPlayer, tail, innerW, midX));
 
             if (hudMode == HudMode.ROLL_AGAIN) {
                 rows.add(new HudRow(40, (g, top) ->
-                        UiFont.drawCentered(g, face, MSG_SIZE, "rolls again", midX, top + 20, HUD_TEXT)));
+                        font.drawCentered(g, "rolls again", midX, top + 20, MSG_SIZE, HUD_TEXT)));
             }
             if (hudMode == HudMode.ROLLED) {
                 final String number = String.valueOf(hudValue);
-                int numH = UiFont.capHeight(face, NUMBER_SIZE) + 36;
+                int numH = font.glyphHeight(NUMBER_SIZE) + 36;
                 rows.add(new HudRow(numH, (g, top) ->
-                        UiFont.drawCenteredOutlined(g, face, NUMBER_SIZE, number, midX, top + numH / 2,
+                        font.drawCenteredOutlined(g, number, midX, top + numH / 2, NUMBER_SIZE,
                                 DICE_RED, DICE_OUTLINE, 4)));
             }
         }
 
         if (hasNote) {
             if (hasHeader) rows.add(new HudRow(8, (g, top) -> { }));
-            for (String line : wrapWords(face, NOTE_SIZE, hudNote.toLowerCase(), innerW)) {
+            for (String line : wrapWords(font, NOTE_SIZE, hudNote.toLowerCase(), innerW)) {
                 rows.add(new HudRow(30, (g, top) ->
-                        UiFont.drawCentered(g, face, NOTE_SIZE, line, midX, top + 15, HUD_TEXT)));
+                        font.drawCentered(g, line, midX, top + 15, NOTE_SIZE, HUD_TEXT)));
             }
         }
 
         if (hudNextTurn != null) {                        // under an invalid roll: whose turn it is now
             rows.add(new HudRow(10, (g, top) -> { }));
-            rows.add(headerRow(hudNextTurn, "'s turn", face, innerW, midX));
+            rows.add(headerRow(hudNextTurn, " turn", innerW, midX));
         }
 
         int contentH = 0;
@@ -1228,13 +1228,13 @@ public class GameView {
         g.dispose();
     }
 
-    private List<String> wrapWords(UiFont.Face face, int size, String text, int maxWidth) {
+    private List<String> wrapWords(PixelFont font, int size, String text, int maxWidth) {
         List<String> lines = new ArrayList<>();
         StringBuilder line = new StringBuilder();
         for (String word : text.split(" ")) {
             if (word.isEmpty()) continue;
             String candidate = (line.length() == 0) ? word : line + " " + word;
-            if (line.length() > 0 && UiFont.width(face, size, candidate) > maxWidth) {
+            if (line.length() > 0 && font.width(size, candidate) > maxWidth) {
                 lines.add(line.toString());
                 line = new StringBuilder(word);
             } else {
@@ -1704,8 +1704,9 @@ public class GameView {
         );
 
         String label = player.name.toLowerCase();
-        int labelSize = UiFont.fit(UiFont.Face.KA1, label, w - 48, 34, 16);
-        UiFont.drawCentered(g, UiFont.Face.KA1, labelSize, label, x + w / 2, y + h / 2, labelColor);
+        PixelFont font = PixelFont.getInstance();
+        int labelSize = font.fit(label, w - 48, 34, 16);
+        font.drawCentered(g, label, x + w / 2, y + h / 2, labelSize, labelColor);
 
         g.dispose();
     }

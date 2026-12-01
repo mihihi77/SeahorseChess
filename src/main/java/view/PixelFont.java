@@ -22,6 +22,11 @@ public class PixelFont {
                     "123456789" +
                     ".,!?";
 
+    private static final double SPACING_RATIO = -14.0 / CELL_SIZE;
+    private static final double WORD_SPACING_RATIO = 14.0 / CELL_SIZE;
+    private static final double MID_OFFSET_RATIO = 12.0 / CELL_SIZE;
+    private static final double GLYPH_HEIGHT_RATIO = 20.0 / CELL_SIZE;
+
     private static PixelFont instance;
 
     private final int cellW;
@@ -41,6 +46,7 @@ public class PixelFont {
         this.cellH = cellH;
         loadFontSheet(imagePath);
     }
+
     public boolean supports(char c) {
         return glyphs.containsKey(Character.toLowerCase(c));
     }
@@ -123,7 +129,6 @@ public class PixelFont {
         return Math.max(0, lastWasGlyph ? total - spacing : total);
     }
 
-
     public void drawText(Graphics2D g2d, String text, int x, int y, int scale, int spacing, Color color) {
         drawText(g2d, text, x, y, scale, spacing, defaultWordSpacing(scale, spacing), color);
     }
@@ -152,5 +157,89 @@ public class PixelFont {
                                  int scale, int spacing, int wordSpacing, Color color) {
         int width = getTextWidth(text, scale, spacing, wordSpacing);
         drawText(g2d, text, centerX - width / 2, y, scale, spacing, wordSpacing, color);
+    }
+
+    // ------------------------------------------------------------------ unified pixelSize API
+
+    public int glyphHeight(int pixelSize) {
+        return Math.max(1, (int) Math.round(pixelSize * GLYPH_HEIGHT_RATIO));
+    }
+
+    public int width(int pixelSize, String text) {
+        if (text == null || text.isEmpty()) return 0;
+        double scale = (double) pixelSize / CELL_SIZE;
+        double charStep = (CELL_SIZE + CELL_SIZE * SPACING_RATIO) * scale;
+        double wordStep = (CELL_SIZE * WORD_SPACING_RATIO) * scale;
+        double trailingTrim = (-CELL_SIZE * SPACING_RATIO) * scale;
+
+        double total = 0;
+        boolean lastWasGlyph = false;
+        for (char c : text.toLowerCase(Locale.ROOT).toCharArray()) {
+            if (c == ' ') {
+                total += wordStep;
+                lastWasGlyph = false;
+            } else if (glyphs.containsKey(c)) {
+                total += charStep;
+                lastWasGlyph = true;
+            }
+        }
+        if (lastWasGlyph) total += trailingTrim;
+        return Math.max(0, (int) Math.round(total));
+    }
+
+    public int fit(String text, int maxWidth, int maxSize, int minSize) {
+        for (int s = maxSize; s > minSize; s--) {
+            if (width(s, text) <= maxWidth) return s;
+        }
+        return minSize;
+    }
+
+    /** Draws text with its left edge at x and vertical center at midY. */
+    public void draw(Graphics2D g2d, String text, int x, int midY, int pixelSize, Color color) {
+        if (text == null || text.isEmpty()) return;
+        Graphics2D g = (Graphics2D) g2d.create();
+        g.setRenderingHint(RenderingHints.KEY_INTERPOLATION, RenderingHints.VALUE_INTERPOLATION_NEAREST_NEIGHBOR);
+
+        double scale = (double) pixelSize / CELL_SIZE;
+        int drawW = Math.max(1, (int) Math.round(cellW * scale));
+        int drawH = Math.max(1, (int) Math.round(cellH * scale));
+        int topY = midY - (int) Math.round(CELL_SIZE * MID_OFFSET_RATIO * scale);
+
+        double charStep = (CELL_SIZE + CELL_SIZE * SPACING_RATIO) * scale;
+        double wordStep = (CELL_SIZE * WORD_SPACING_RATIO) * scale;
+        double cursorX = x;
+
+        for (char c : text.toLowerCase(Locale.ROOT).toCharArray()) {
+            if (c == ' ') {
+                cursorX += wordStep;
+                continue;
+            }
+            BufferedImage glyph = glyphFor(c, color);
+            if (glyph != null) {
+                g.drawImage(glyph, (int) Math.round(cursorX), topY, drawW, drawH, null);
+                cursorX += charStep;
+            }
+        }
+        g.dispose();
+    }
+
+    public void drawCentered(Graphics2D g2d, String text, int centerX, int midY, int pixelSize, Color color) {
+        draw(g2d, text, centerX - width(pixelSize, text) / 2, midY, pixelSize, color);
+    }
+
+    public void drawOutlined(Graphics2D g2d, String text, int x, int midY, int pixelSize,
+                             Color fill, Color outline, int thickness) {
+        for (int dx = -thickness; dx <= thickness; dx++) {
+            for (int dy = -thickness; dy <= thickness; dy++) {
+                if (dx == 0 && dy == 0) continue;
+                draw(g2d, text, x + dx, midY + dy, pixelSize, outline);
+            }
+        }
+        draw(g2d, text, x, midY, pixelSize, fill);
+    }
+
+    public void drawCenteredOutlined(Graphics2D g2d, String text, int centerX, int midY, int pixelSize,
+                                     Color fill, Color outline, int thickness) {
+        drawOutlined(g2d, text, centerX - width(pixelSize, text) / 2, midY, pixelSize, fill, outline, thickness);
     }
 }

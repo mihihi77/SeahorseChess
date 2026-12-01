@@ -4,7 +4,7 @@ import javax.swing.*;
 import java.awt.*;
 import java.awt.event.*;
 
-/** A single-line text field that renders its text with the pixel font. */
+/** A single-line text field that renders its text with font.png. */
 public class PixelTextField extends JPanel {
 
     private static final int DEFAULT_W = 480;
@@ -17,7 +17,7 @@ public class PixelTextField extends JPanel {
     private static final Color FIELD_BG = new Color(20, 28, 48);
     private static final Color BORDER_IDLE = new Color(90, 110, 150);
     private static final String PLACEHOLDER = "enter name";
-    private static final int TEXT_SIZE = 32;                   // ARCADECLASSIC
+    private static final int TEXT_SIZE = 32;
 
     private final StringBuilder text = new StringBuilder();
     private final int maxLength;
@@ -70,7 +70,6 @@ public class PixelTextField extends JPanel {
         });
     }
 
-    // The blink timer only runs while the field is on screen, so removed fields don't leak timers.
     @Override
     public void addNotify() {
         super.addNotify();
@@ -88,7 +87,7 @@ public class PixelTextField extends JPanel {
     }
 
     private void handleTyped(char c) {
-        if (c == '\b' || c == 127) {                              // backspace / delete (macOS sends 127)
+        if (c == '\b' || c == 127) {
             if (text.length() > 0) text.deleteCharAt(text.length() - 1);
         } else if (text.length() < maxLength && isAllowed(c)) {
             text.append(c);
@@ -96,7 +95,6 @@ public class PixelTextField extends JPanel {
         repaint();
     }
 
-    /** Only characters ARCADECLASSIC can draw: a-z, 0-9 and space. */
     private static boolean isAllowed(char c) {
         return c == ' ' || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
     }
@@ -114,12 +112,13 @@ public class PixelTextField extends JPanel {
         String display = showPlaceholder ? PLACEHOLDER : text.toString();
         Color textColor = showPlaceholder ? Color.GRAY : Color.WHITE;
 
+        PixelFont font = PixelFont.getInstance();
         int midY = getHeight() / 2;
-        UiFont.draw(g2d, UiFont.Face.ARCADE, TEXT_SIZE, display, PADDING_X, midY, textColor);
+        font.draw(g2d, display, PADDING_X, midY, TEXT_SIZE, textColor);
 
         if (focused && showCursor) {
-            int cursorX = PADDING_X + UiFont.width(UiFont.Face.ARCADE, TEXT_SIZE, text.toString()) + CURSOR_GAP;
-            int cursorH = UiFont.capHeight(UiFont.Face.ARCADE, TEXT_SIZE) + 12;
+            int cursorX = PADDING_X + font.width(TEXT_SIZE, text.toString()) + CURSOR_GAP;
+            int cursorH = font.glyphHeight(TEXT_SIZE) + 12;
             g2d.setColor(Color.WHITE);
             g2d.fillRect(cursorX, midY - cursorH / 2, 4, cursorH);
         }

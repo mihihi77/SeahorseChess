@@ -244,11 +244,8 @@ public class DiceRollView extends JPanel {
             if (faceImg != null) {
                 drawScaledCentered(g2d, faceImg, w, h, pop);
             } else {
-                g2d.setColor(Color.WHITE);
-                g2d.setFont(new Font("Monospaced", Font.BOLD, Math.max(18, h / 2)));
-                String num = String.valueOf(currentFace);
-                FontMetrics fm = g2d.getFontMetrics();
-                g2d.drawString(num, (w - fm.stringWidth(num)) / 2, (h + fm.getAscent() - fm.getDescent()) / 2);
+                PixelFont.getInstance().drawCentered(
+                        g2d, String.valueOf(currentFace), w / 2, h / 2, Math.max(24, h / 2), Color.WHITE);
             }
         }
         g2d.dispose();

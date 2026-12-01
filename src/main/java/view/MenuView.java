@@ -106,17 +106,15 @@ public class MenuView {
                     g2d.drawImage(frame, 0, 0, getWidth(), getHeight(), null);
                 }
 
-                // typed letter by letter, but centered on the whole sentence so it does not shift
+                PixelFont font = PixelFont.getInstance();
                 int size = 60;
-                int fullW = UiFont.width(UiFont.Face.KA1, size, WELCOME_TEXT);
-                UiFont.draw(g2d, UiFont.Face.KA1, size, WELCOME_TEXT.substring(0, visibleCharCount),
-                        (getWidth() - fullW) / 2, (int) (getHeight() * WELCOME_Y_RATIO) + 32, Color.WHITE);
+                int fullW = font.width(size, WELCOME_TEXT);
+                font.draw(g2d, WELCOME_TEXT.substring(0, visibleCharCount),
+                        (getWidth() - fullW) / 2, (int) (getHeight() * WELCOME_Y_RATIO) + 32, size, Color.WHITE);
+
                 Player user = SessionManager.getCurrentUser();
                 if (user != null) {
-                    g2d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-                    g2d.setFont(UiKit.bold(18));
-                    g2d.setColor(new Color(200, 220, 245));
-                    g2d.drawString("Signed in as: " + user.getName(), 24, getHeight() - 24);
+                    font.draw(g2d, "signed in as " + user.getName(), 24, getHeight() - 28, 24, new Color(200, 220, 245));
                 }
                 g2d.dispose();
             }

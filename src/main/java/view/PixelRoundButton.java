@@ -6,7 +6,7 @@ import java.awt.geom.Area;
 
 /**
  * A pixel-art button with stair-stepped rounded corners: solid outer border,
- * a lighter (slightly see-through) fill and a pixel-font label.
+ * a lighter (slightly see-through) fill and a font.png label.
  */
 public class PixelRoundButton extends JButton {
 
@@ -17,7 +17,7 @@ public class PixelRoundButton extends JButton {
     private final Color borderColor;
     private final Color fillColor;       // may be translucent
     private final Color textColor;
-    private final int fontSize;          // biggest size the label may use (it shrinks to fit the button)
+    private final int fontSize;
 
     public PixelRoundButton(String label, int x, int y, int w, int h,
                             Color borderColor, Color fillColor, Color textColor) {
@@ -60,7 +60,7 @@ public class PixelRoundButton extends JButton {
 
         Color border = enabled ? borderColor : gray(borderColor);
         Color fill = enabled ? fillColor : gray(fillColor);
-        if (isSelected()) {                       // used by tab buttons
+        if (isSelected()) {
             border = Theme.ACCENT;
             fill = lighten(fill, 0.35f);
         }
@@ -83,26 +83,11 @@ public class PixelRoundButton extends JButton {
 
         Color text = enabled ? textColor : gray(textColor);
         int midY = h / 2 + (pressed ? 3 : 0);
-        if (hasNonAscii(label)) {
-            // Vietnamese letters do not exist in the pixel font: use the system font
-            int size = Math.max(16, Math.min(26, fontSize / 2));
-            g2d.setRenderingHint(RenderingHints.KEY_TEXT_ANTIALIASING, RenderingHints.VALUE_TEXT_ANTIALIAS_ON);
-            g2d.setFont(UiKit.bold(size));
-            FontMetrics fm = g2d.getFontMetrics();
-            g2d.setColor(text);
-            g2d.drawString(label, (w - fm.stringWidth(label)) / 2, midY + (fm.getAscent() - fm.getDescent()) / 2);
-        } else {
-            int size = UiFont.fit(UiFont.Face.KA1, label, w - 2 * BORDER - 16, fontSize, 16);
-            UiFont.drawCentered(g2d, UiFont.Face.KA1, size, label, w / 2, midY, text);
-        }
-        g2d.dispose();
-    }
+        PixelFont font = PixelFont.getInstance();
+        int size = font.fit(label, w - 2 * BORDER - 16, fontSize, 16);
+        font.drawCentered(g2d, label, w / 2, midY, size, text);
 
-    private static boolean hasNonAscii(String text) {
-        for (int i = 0; i < text.length(); i++) {
-            if (text.charAt(i) > 126) return true;
-        }
-        return false;
+        g2d.dispose();
     }
 
     private static Color gray(Color c) {

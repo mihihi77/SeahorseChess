@@ -166,14 +166,15 @@ public class RankingView {
         return rows;
     }
 
-    /** Gold / silver / bronze numbers for the top three. */
-    private static final class RankCellRenderer extends DefaultTableCellRenderer {
+    private static final class RankCellRenderer extends UiKit.PixelTableCellRenderer {
+        RankCellRenderer() {
+            super(24, SwingConstants.CENTER);
+        }
+
         @Override
         public Component getTableCellRendererComponent(JTable t, Object value, boolean selected,
                                                        boolean focus, int row, int col) {
             super.getTableCellRendererComponent(t, value, selected, false, row, col);
-            setHorizontalAlignment(SwingConstants.CENTER);
-            setFont(UiKit.bold(18));
             if (!selected) {
                 setBackground(row % 2 == 0 ? UiKit.PANEL : UiKit.PANEL_ALT);
                 setForeground(row == 0 ? UiKit.GOLD : row == 1 ? UiKit.SILVER : row == 2 ? UiKit.BRONZE : UiKit.TEXT);
