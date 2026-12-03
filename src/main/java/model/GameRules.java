@@ -46,56 +46,29 @@ public class GameRules {
             return !hasFriendlyPieceAt(piece.getColor(), startSq, allPlayers);
         }
 
-        // 2. Waiting at the home gate (must roll 6 to enter home column)
-        if (isAtHomeGate(piece)) {
-            if (diceValue != 6) return false;
-            int firstHomePos = HOME_POSITION_OFFSET;
-            return !hasFriendlyPieceAt(piece.getColor(), firstHomePos, allPlayers);
-        }
+        // 2. Moving on main loop (0..39) and into home column (100..105)
+        int newSteps = piece.getStepsTaken() + diceValue;
+        int maxSteps = TRACK_LENGTH + HOME_LENGTH - 1; // 40 + 6 - 1 = 45
 
-        // 3. Moving inside the home column (must not overshoot final square)
-        if (isInHomeColumn(piece)) {
-            int currentHomeIndex = piece.getStepsTaken() - TRACK_LENGTH; // 0..5
-            int targetHomeIndex = currentHomeIndex + diceValue;
-            if (targetHomeIndex >= HOME_LENGTH) return false;
-            int targetPos = HOME_POSITION_OFFSET + targetHomeIndex;
-            return !hasFriendlyPieceAt(piece.getColor(), targetPos, allPlayers);
-        }
-
-        // 4. Moving along the main loop (cannot overshoot the home gate)
-        int targetSteps = piece.getStepsTaken() + diceValue;
-        if (targetSteps > TRACK_LENGTH - 1) {
+        // Exact roll required to reach the final destination square (105)
+        if (newSteps > maxSteps) {
             return false;
         }
-        int targetPos = (getStartSquare(piece.getColor()) + targetSteps) % TRACK_LENGTH;
-        return !hasFriendlyPieceAt(piece.getColor(), targetPos, allPlayers);
-    }
 
-    /**
-     * Human-readable reason why a piece cannot move with this roll, or null if it can.
-     * Text only uses characters the pixel font can draw (a-z, 0-9, space . , ! ?).
-     */
-    public String explainInvalidMove(Piece piece, int diceValue, List<Player> allPlayers) {
-        if (piece == null || isValidMove(piece, diceValue, allPlayers)) return null;
-        if (piece.isFinished()) return "this piece already finished.";
+        int targetPos;
+        if (newSteps >= TRACK_LENGTH) {
+            targetPos = HOME_POSITION_OFFSET + (newSteps - TRACK_LENGTH);
+        } else {
+            targetPos = (getStartSquare(piece.getColor()) + newSteps) % TRACK_LENGTH;
+        }
 
-        if (piece.isInBase()) {
-            if (!canLeaveStable(diceValue)) return "you need a 1 or 6 to leave base.";
-            return "your piece is on the start square.";
+        // Cannot land on your own piece (finished pieces at 105 are no longer ON_BOARD)
+        if (targetPos < HOME_POSITION_OFFSET + HOME_LENGTH - 1
+                && hasFriendlyPieceAt(piece.getColor(), targetPos, allPlayers)) {
+            return false;
         }
-        if (isAtHomeGate(piece)) {
-            if (diceValue != 6) return "you need a 6 to enter home.";
-            return "your piece is on that square.";
-        }
-        if (isInHomeColumn(piece)) {
-            int idx = piece.getStepsTaken() - TRACK_LENGTH;
-            if (idx + diceValue >= HOME_LENGTH) return "you need the exact roll to finish.";
-            return "your piece is on that square.";
-        }
-        if (piece.getStepsTaken() + diceValue > TRACK_LENGTH - 1) {
-            return "too far. you cannot pass the gate.";
-        }
-        return "your piece is on that square.";
+
+        return true;
     }
 
     public List<Piece> getValidPieces(Player player, int diceValue, List<Player> allPlayers) {
