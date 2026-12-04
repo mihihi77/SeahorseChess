@@ -1,5 +1,9 @@
 package view;
 
+import dao.GameDAO;
+import dao.PlayerDAO;
+import dao.MoveDAO;
+
 import controller.GameController;
 import model.Player;
 import model.PlayerColor;
@@ -41,8 +45,8 @@ public class MenuView {
     private JFrame mainFrame;
     private JPanel mainPanel;
     private JPanel buttonPanel;
-    private AuthPanel authPanel;          // login / register pop-up, shown when PLAY is pressed while logged out
-    private HandButton profileButton;     // shows the logged-in user's name
+    private AuthPanel authPanel; // login / register pop-up, shown when PLAY is pressed while logged out
+    private HandButton profileButton; // shows the logged-in user's name
     private HandButton logoutButton;
 
     public MenuView() {
@@ -75,7 +79,8 @@ public class MenuView {
     }
 
     private void repaintPanel() {
-        if (mainPanel != null) mainPanel.repaint();
+        if (mainPanel != null)
+            mainPanel.repaint();
     }
 
     /** "welcome to" for guests, "welcome <name> to" once somebody is logged in. */
@@ -99,12 +104,13 @@ public class MenuView {
         authPanel = new AuthPanel(Theme.WIN_W, Theme.WIN_H,
                 this::onLoginSuccess, this::openGameSetup, () -> authPanel.close());
         mainPanel.add(authPanel);
-        mainPanel.setComponentZOrder(authPanel, 0);          // always on top of the buttons
+        mainPanel.setComponentZOrder(authPanel, 0); // always on top of the buttons
 
         Theme.showFrame(mainFrame, mainPanel);
 
-        refreshSession();                                     // welcome text + account buttons, starts the typing effect
-        if (gifTimer != null) gifTimer.start();
+        refreshSession(); // welcome text + account buttons, starts the typing effect
+        if (gifTimer != null)
+            gifTimer.start();
     }
 
     private JPanel createMainPanel() {
@@ -126,7 +132,7 @@ public class MenuView {
 
                 PixelFont font = PixelFont.getInstance();
                 String full = welcomeText();
-                int size = font.fit(full, getWidth() - 80, 60, 24);   // long names shrink the text instead of overflowing
+                int size = font.fit(full, getWidth() - 80, 60, 24); // long names shrink the text instead of overflowing
                 int fullW = font.width(size, full);
                 int shown = Math.min(visibleCharCount, full.length());
                 font.draw(g2d, full.substring(0, shown),
@@ -169,7 +175,8 @@ public class MenuView {
         buttonPanel.setLocation((Theme.WIN_W - size.width) / 2, (int) (Theme.WIN_H * BUTTON_Y_RATIO));
     }
 
-    // ---------------------------------------------------------------- profile / logout
+    // ---------------------------------------------------------------- profile /
+    // logout
 
     private void createAccountButtons() {
         int logoutX = Theme.WIN_W - ACCOUNT_MARGIN - LOGOUT_BTN_W;
@@ -189,7 +196,10 @@ public class MenuView {
         mainPanel.add(logoutButton);
     }
 
-    /** Re-reads the session: updates the welcome text, the profile name and shows/hides the account buttons. */
+    /**
+     * Re-reads the session: updates the welcome text, the profile name and
+     * shows/hides the account buttons.
+     */
     private void refreshSession() {
         boolean loggedIn = SessionManager.isLoggedIn();
 
@@ -197,16 +207,20 @@ public class MenuView {
         logoutButton.setVisible(loggedIn);
         if (loggedIn) {
             String name = SessionManager.getCurrentUser().getName();
-            if (name.length() > MAX_NAME_CHARS) name = name.substring(0, MAX_NAME_CHARS - 1) + ".";
+            if (name.length() > MAX_NAME_CHARS)
+                name = name.substring(0, MAX_NAME_CHARS - 1) + ".";
             profileButton.setLabel(name);
         }
 
-        visibleCharCount = 0;          // type the welcome line again
+        visibleCharCount = 0; // type the welcome line again
         welcomeTimer.restart();
         repaintPanel();
     }
 
-    /** Called by AuthPanel after a successful login: close the pop-up and stay on the menu. */
+    /**
+     * Called by AuthPanel after a successful login: close the pop-up and stay on
+     * the menu.
+     */
     private void onLoginSuccess() {
         authPanel.close();
         refreshSession();
@@ -214,7 +228,8 @@ public class MenuView {
 
     private void onProfilePressed() {
         Player user = SessionManager.getCurrentUser();
-        if (user == null) return;
+        if (user == null)
+            return;
         // placeholder: replace with your own ProfileView when you have one
         JOptionPane.showMessageDialog(mainFrame, "Signed in as " + user.getName(),
                 "Profile", JOptionPane.INFORMATION_MESSAGE);
@@ -227,7 +242,10 @@ public class MenuView {
 
     // ---------------------------------------------------------------- play
 
-    /** Logged in already: straight to the setup screen. Otherwise ask for a login (or guest play) first. */
+    /**
+     * Logged in already: straight to the setup screen. Otherwise ask for a login
+     * (or guest play) first.
+     */
     private void onPlayPressed() {
         if (SessionManager.isLoggedIn()) {
             openGameSetup();
@@ -236,10 +254,18 @@ public class MenuView {
         }
     }
 
+    public void startNewGame() {
+        openGameSetup();
+    }
+
     private void openGameSetup() {
         welcomeTimer.stop();
-        if (gifTimer != null) gifTimer.stop();
-        mainFrame.dispose();
+        if (gifTimer != null)
+            gifTimer.stop();
+
+        if (mainFrame != null) {
+            mainFrame.dispose();
+        }
 
         new GameSetupView(this, setupDataList -> {
             List<Player> domainPlayers = new ArrayList<>();
@@ -247,17 +273,25 @@ public class MenuView {
                 domainPlayers.add(new Player(
                         data.slotIndex,
                         data.name,
-                        PlayerColor.fromString(data.colorName)
-                ));
+                        PlayerColor.fromString(data.colorName)));
             }
 
             GameView gameView = new GameView(setupDataList);
-            GameController gameController = new GameController(domainPlayers, gameView);
+
+            GameController gameController = new GameController(
+                    domainPlayers,
+                    gameView,
+                    new GameDAO(),
+                    new PlayerDAO(),
+                    new MoveDAO());
+
             gameController.startGame();
         }).displayWindow();
     }
 
-    /** Pixel box with a black border and a light, slightly see-through white inside. */
+    /**
+     * Pixel box with a black border and a light, slightly see-through white inside.
+     */
     private JButton createMenuButton(String label) {
         PixelRoundButton btn = new PixelRoundButton(label, 0, 0, MENU_BTN_W, MENU_BTN_H,
                 Color.BLACK, new Color(255, 255, 255, 205), Color.BLACK, 48);

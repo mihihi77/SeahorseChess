@@ -12,25 +12,28 @@ import java.net.URL;
 import java.util.List;
 
 /**
- * Full-window overlay shown when the game is over (in a 4-player game: when the 3rd player finishes).
- * Podium with the gold / silver / bronze trophies and the last player listed underneath.
+ * Full-window overlay shown when the game is over (in a 4-player game: when the
+ * 3rd player finishes).
+ * Podium with the gold / silver / bronze trophies and the last player listed
+ * underneath.
  */
 public class WinnerPanel extends JPanel {
 
     // trophy files: put them in resources/ (or resources/trophy/)
-    private static final String[] TROPHY_FILES = {"gold.png", "silver.png", "bronze.png"};
-    private static final String[] SEARCH_DIRS = {"resources/", "resources/trophy/", "resources/trophies/", ""};
-    private static final int TROPHY_STORED_H = 420;          // trophies are shrunk once to this height (2x the biggest drawn size)
-    private static final int[] TROPHY_DRAW_H = {210, 160, 160};
+    private static final String[] TROPHY_FILES = { "gold.png", "silver.png", "bronze.png" };
+    private static final String[] SEARCH_DIRS = { "resources/", "resources/trophy/", "resources/trophies/", "" };
+    private static final int TROPHY_STORED_H = 420; // trophies are shrunk once to this height (2x the biggest drawn
+                                                    // size)
+    private static final int[] TROPHY_DRAW_H = { 210, 160, 160 };
 
     private static final Color[] TROPHY_FALLBACK = {
-            new Color(255, 200, 60), new Color(205, 214, 228), new Color(214, 142, 92)};
+            new Color(255, 200, 60), new Color(205, 214, 228), new Color(214, 142, 92) };
     private static final Color DARK = new Color(20, 28, 44);
     private static final Color BOX_FILL = new Color(250, 238, 220);
     private static final int BOX_BORDER_W = 8;
     // podium box border: the trophy color, a little lighter (gold, silver, bronze)
     private static final Color[] BOX_BORDER = {
-            new Color(250, 205, 85), new Color(185, 192, 214), new Color(232, 160, 110)};
+            new Color(250, 205, 85), new Color(185, 192, 214), new Color(232, 160, 110) };
 
     private final List<String> names;
     private final List<Color> colors;
@@ -38,32 +41,62 @@ public class WinnerPanel extends JPanel {
     private final Runnable onExit;
 
     /**
-     * @param names  player names in finishing order (1st first), 2 to 4 entries
-     * @param colors the matching player colors
-     * @param onExit called when Exit is pressed (go back to the menu there)
+     * @param names       player names in finishing order (1st first), 2 to 4
+     *                    entries
+     * @param colors      the matching player colors
+     * @param onPlayAgain called when Play Again is pressed
+     * @param onExit      called when Main Menu is pressed
      */
-    public WinnerPanel(int w, int h, List<String> names, List<Color> colors, Runnable onExit) {
+    public WinnerPanel(int w, int h, List<String> names,
+            List<Color> colors,
+            Runnable onPlayAgain, Runnable onExit) {
         super(null);
         this.names = names;
         this.colors = colors;
         this.onExit = onExit;
         setBounds(0, 0, w, h);
         setOpaque(false);
-        addMouseListener(new MouseAdapter() { });             // swallow the mouse
-        addMouseMotionListener(new MouseMotionAdapter() { });
+        addMouseListener(new MouseAdapter() {
+        }); // swallow the mouse
+        addMouseMotionListener(new MouseMotionAdapter() {
+        });
 
-        for (int i = 0; i < 3; i++) trophies[i] = loadTrophy(TROPHY_FILES[i]);
+        for (int i = 0; i < 3; i++)
+            trophies[i] = loadTrophy(TROPHY_FILES[i]);
 
-        ExitButton exitButton = new ExitButton("exit", (w - 300) / 2, h - 112, 300, 84);
+        int buttonWidth = 300;
+        int buttonGap = 32;
+        int buttonY = h - 112;
+        int leftX = (w - 2 * buttonWidth - buttonGap) / 2;
+
+        // Play Again button
+        PixelRoundButton playAgainButton = new PixelRoundButton(
+                "play again",
+                leftX, buttonY, buttonWidth, 84,
+                new Color(25, 100, 60),
+                new Color(150, 225, 170),
+                DARK, 40);
+
+        playAgainButton.addActionListener(e -> onPlayAgain.run());
+        add(playAgainButton);
+
+        // Main Menu button
+        ExitButton exitButton = new ExitButton(
+                "main menu",
+                leftX + buttonWidth + buttonGap,
+                buttonY, buttonWidth, 84);
+
         exitButton.addActionListener(e -> exit());
         add(exitButton);
+
     }
 
     private void exit() {
         onExit.run();
     }
 
-    // ------------------------------------------------------------------ trophy images
+    // ------------------------------------------------------------------ trophy
+    // images
 
     private static BufferedImage loadTrophy(String name) {
         BufferedImage raw = readImage(name);
@@ -85,10 +118,12 @@ public class WinnerPanel extends JPanel {
     private static BufferedImage readImage(String name) {
         try {
             URL url = WinnerPanel.class.getResource("/" + name);
-            if (url != null) return ImageIO.read(url);
+            if (url != null)
+                return ImageIO.read(url);
             for (String dir : SEARCH_DIRS) {
                 File f = new File(dir + name);
-                if (f.exists()) return ImageIO.read(f);
+                if (f.exists())
+                    return ImageIO.read(f);
             }
         } catch (Exception ex) {
             System.err.println("Cannot load " + name + ": " + ex.getMessage());
@@ -96,24 +131,35 @@ public class WinnerPanel extends JPanel {
         return null;
     }
 
-    /** Cuts away the empty margin around the picture so every trophy stands exactly on the podium. */
+    /**
+     * Cuts away the empty margin around the picture so every trophy stands exactly
+     * on the podium.
+     */
     private static BufferedImage cropToContent(BufferedImage img) {
         int minX = img.getWidth(), minY = img.getHeight(), maxX = -1, maxY = -1;
         for (int y = 0; y < img.getHeight(); y++) {
             for (int x = 0; x < img.getWidth(); x++) {
-                if (((img.getRGB(x, y) >>> 24) & 0xff) > 40) {     // ignore faint noise
-                    if (x < minX) minX = x;
-                    if (x > maxX) maxX = x;
-                    if (y < minY) minY = y;
-                    if (y > maxY) maxY = y;
+                if (((img.getRGB(x, y) >>> 24) & 0xff) > 40) { // ignore faint noise
+                    if (x < minX)
+                        minX = x;
+                    if (x > maxX)
+                        maxX = x;
+                    if (y < minY)
+                        minY = y;
+                    if (y > maxY)
+                        maxY = y;
                 }
             }
         }
-        if (maxX < 0) return img;
+        if (maxX < 0)
+            return img;
         return img.getSubimage(minX, minY, maxX - minX + 1, maxY - minY + 1);
     }
 
-    /** Halves the image step by step (bilinear), then a last step to the exact size: no jagged edges. */
+    /**
+     * Halves the image step by step (bilinear), then a last step to the exact size:
+     * no jagged edges.
+     */
     private static BufferedImage scaleSmooth(BufferedImage src, int targetW, int targetH) {
         BufferedImage cur = src;
         int w = src.getWidth(), h = src.getHeight();
@@ -147,16 +193,18 @@ public class WinnerPanel extends JPanel {
 
         PixelFont font = PixelFont.getInstance();
 
-        // podium: 2nd | 1st | 3rd, the player's name sits inside the box under the trophy
+        // podium: 2nd | 1st | 3rd, the player's name sits inside the box under the
+        // trophy
         int baseY = h / 2 + 150;
-        int[] order = {1, 0, 2};
-        int[] colX = {w / 2 - 340, w / 2, w / 2 + 340};
-        int[] blockH = {110, 160, 90};
+        int[] order = { 1, 0, 2 };
+        int[] colX = { w / 2 - 340, w / 2, w / 2 + 340 };
+        int[] blockH = { 110, 160, 90 };
         int blockW = 260;
 
         for (int c = 0; c < 3; c++) {
             int rank = order[c];
-            if (rank >= names.size()) continue;
+            if (rank >= names.size())
+                continue;
             int cx = colX[c];
             int bh = blockH[c];
 
@@ -168,7 +216,7 @@ public class WinnerPanel extends JPanel {
             drawTrophy(g2d, rank, cx, baseY - bh, TROPHY_DRAW_H[rank]);
         }
 
-        if (names.size() > 3) {                                   // the player who did not finish
+        if (names.size() > 3) { // the player who did not finish
             int bw = 300, bh = 64;
             int bx = w / 2 - bw / 2, by = baseY + 36;
             drawBox(g2d, bx, by, bw, bh, new Color(150, 160, 182));
@@ -179,7 +227,9 @@ public class WinnerPanel extends JPanel {
         g2d.dispose();
     }
 
-    /** Pixel box with stair-stepped corners, a colored border and a cream inside. */
+    /**
+     * Pixel box with stair-stepped corners, a colored border and a cream inside.
+     */
     private static void drawBox(Graphics2D g, int x, int y, int w, int h, Color border) {
         Area outer = PixelRoundButton.roundArea(x, y, w, h, 4);
         Area inner = PixelRoundButton.roundArea(x + BOX_BORDER_W, y + BOX_BORDER_W,
@@ -187,7 +237,7 @@ public class WinnerPanel extends JPanel {
         Area ring = new Area(outer);
         ring.subtract(inner);
 
-        g.setColor(new Color(0, 0, 0, 70));                        // soft drop shadow
+        g.setColor(new Color(0, 0, 0, 70)); // soft drop shadow
         g.translate(6, 8);
         g.fill(outer);
         g.translate(-6, -8);
@@ -197,7 +247,10 @@ public class WinnerPanel extends JPanel {
         g.fill(ring);
     }
 
-    /** Draws the trophy standing on (cx, bottomY); falls back to a simple pixel cup if the image is missing. */
+    /**
+     * Draws the trophy standing on (cx, bottomY); falls back to a simple pixel cup
+     * if the image is missing.
+     */
     private void drawTrophy(Graphics2D g2d, int rank, int cx, int bottomY, int height) {
         BufferedImage img = trophies[rank];
         if (img != null) {
@@ -211,11 +264,11 @@ public class WinnerPanel extends JPanel {
         int u = height / 10;
         int top = bottomY - height;
         g2d.setColor(TROPHY_FALLBACK[rank]);
-        g2d.fillRect(cx - 3 * u, top, 6 * u, 5 * u);            // cup
-        g2d.fillRect(cx - 4 * u, top + u, u, 2 * u);            // handles
+        g2d.fillRect(cx - 3 * u, top, 6 * u, 5 * u); // cup
+        g2d.fillRect(cx - 4 * u, top + u, u, 2 * u); // handles
         g2d.fillRect(cx + 3 * u, top + u, u, 2 * u);
-        g2d.fillRect(cx - u, top + 5 * u, 2 * u, 2 * u);        // stem
-        g2d.fillRect(cx - 3 * u, top + 7 * u, 6 * u, u);        // foot
+        g2d.fillRect(cx - u, top + 5 * u, 2 * u, 2 * u); // stem
+        g2d.fillRect(cx - 3 * u, top + 7 * u, 6 * u, u); // foot
         g2d.fillRect(cx - 4 * u, top + 8 * u, 8 * u, u);
     }
 
@@ -252,7 +305,7 @@ public class WinnerPanel extends JPanel {
             g2d.fill(ring);
             g2d.setColor(fill);
             g2d.fill(inner);
-            g2d.setColor(new Color(255, 255, 255, 110));            // one-row highlight on top
+            g2d.setColor(new Color(255, 255, 255, 110)); // one-row highlight on top
             g2d.fillRect(8 + 8, 8, w - 32, 3);
 
             PixelFont font = PixelFont.getInstance();
