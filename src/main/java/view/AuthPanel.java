@@ -39,7 +39,8 @@ public class AuthPanel extends JPanel {
     private static final int PASSWORD_MAX = 32;
 
     private final PlayerDAO playerDAO = new PlayerDAO();
-    private final Runnable onSuccess;     // logged in, or chose to play as a guest
+    private final Runnable onLogin;       // logged in successfully (SessionManager already holds the user)
+    private final Runnable onGuest;       // chose to play as a guest
     private final Runnable onBack;
 
     private final HandButton tabLogin;
@@ -61,9 +62,10 @@ public class AuthPanel extends JPanel {
     private int labelY1, labelY2, labelY3, messageY;
     private boolean showThirdField;
 
-    public AuthPanel(int panelW, int panelH, Runnable onSuccess, Runnable onBack) {
+    public AuthPanel(int panelW, int panelH, Runnable onLogin, Runnable onGuest, Runnable onBack) {
         super(null);
-        this.onSuccess = onSuccess;
+        this.onLogin = onLogin;
+        this.onGuest = onGuest;
         this.onBack = onBack;
         setBounds(0, 0, panelW, panelH);
         setOpaque(false);
@@ -83,7 +85,7 @@ public class AuthPanel extends JPanel {
         tabRegister.addActionListener(e -> setMode(true));
         mainButton.addActionListener(e -> submit());
         guestButton.addActionListener(e -> {
-            if (!busy) onSuccess.run();
+            if (!busy) onGuest.run();
         });
         backButton.addActionListener(e -> {
             if (!busy) onBack.run();
@@ -223,7 +225,7 @@ public class AuthPanel extends JPanel {
                         return;
                     }
                     SessionManager.login(player);
-                    onSuccess.run();
+                    onLogin.run();
                 } catch (Exception ex) {
                     setMessage("cannot reach the database!", BAD);
                     System.err.println("Login failed: " + ex);

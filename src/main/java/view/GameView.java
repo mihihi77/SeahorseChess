@@ -233,6 +233,9 @@ public class GameView {
     private PixelRoundButton exitButton;
     private ExitConfirmPanel exitConfirm;
     private DiceRollView diceRollView;
+    private WinnerPanel winnerPanel;          // podium + fireworks, shown when the game is over
+    private Timer winnerTimer;                // waits for the last hop to land before showing it
+    private static final int WINNER_DELAY_MS = 700;
 
     public GameView(List<GameSetupView.PlayerSetupData> players) {
         this.players = (players != null)
@@ -739,16 +742,71 @@ public class GameView {
     }
 
     public void showGameOver(List<Player> rankedPlayers) {
-        syncPlayersFromController();
+        syncPlayersFromController();            // starts the animation of the last piece walking home
         if (rollDiceButton != null) {
             rollDiceButton.setEnabled(false);
         }
+        highlightedPieces.clear();
+        hoveredPiece = null;
         hudDo(() -> {
             hudMode = HudMode.NONE;
             hudPlayer = null;
             hudNote = "game over";
             repaintBoard();
         });
+
+        final List<Player> ranked = sortByFinish(rankedPlayers);
+        if (winnerTimer != null) winnerTimer.stop();
+        final long[] calmSince = {0L};
+        winnerTimer = new Timer(100, null);
+        winnerTimer.addActionListener(e -> {
+            // wait until the dice and every piece have stopped, then a short pause
+            if (isBusy() || !anims.isEmpty() || !captureEffects.isEmpty()) {
+                calmSince[0] = 0L;
+                return;
+            }
+            long now = nowMs();
+            if (calmSince[0] == 0L) calmSince[0] = now;
+            if (now - calmSince[0] < WINNER_DELAY_MS) return;
+            winnerTimer.stop();
+            showWinnerPanel(ranked);
+        });
+        winnerTimer.start();
+    }
+
+    /** Finished players first (1st, 2nd, 3rd), anyone who has not finished goes last. */
+    private List<Player> sortByFinish(List<Player> source) {
+        List<Player> list = (source != null) ? new ArrayList<>(source) : new ArrayList<>(getEffectivePlayers());
+        list.sort(Comparator.<Player>comparingInt(
+                p -> p.getFinishingRank() > 0 ? p.getFinishingRank() : Integer.MAX_VALUE));
+        return list;
+    }
+
+    private void showWinnerPanel(List<Player> ranked) {
+        if (gamePanel == null || winnerPanel != null) return;
+
+        List<String> names = new ArrayList<>();
+        List<Color> colors = new ArrayList<>();
+        for (Player p : ranked) {
+            names.add(p.getName() != null ? p.getName() : "?");
+            colors.add(colorFor(p.getColor()));
+        }
+
+        pulseTimer.stop();                       // nothing blinks under the overlay any more
+        winnerPanel = new WinnerPanel(
+                gamePanel.getWidth() > 0 ? gamePanel.getWidth() : Theme.WIN_W,
+                gamePanel.getHeight() > 0 ? gamePanel.getHeight() : Theme.WIN_H,
+                names, colors, this::backToMenu);
+        gamePanel.add(winnerPanel);
+        gamePanel.setComponentZOrder(winnerPanel, 0);        // above everything else
+        gamePanel.revalidate();
+        gamePanel.repaint();
+    }
+
+    /** Exit pressed on the winner screen: close the game window and open the main menu again. */
+    private void backToMenu() {
+        closeWindow();
+        new MenuView().displayWindow();
     }
 
     public void displayWindow() {
@@ -1021,11 +1079,8 @@ public class GameView {
 
                 if (isBusy()) return;       // dice rolling or a piece still hopping
 
-                // the piece you point at is the one that moves: the shape of the piece counts, not a box around it
-                boolean handled = false;
                 PieceHit target = hitAt(clickPt, true);
                 if (target != null) {
-                    handled = true;
                     Piece piece = target.piece;
                     if (controller != null) {
                         boolean moved = controller.movePiece(piece);
@@ -1041,15 +1096,6 @@ public class GameView {
                         }
                     } else {
                         System.out.println("Move piece #" + piece.getPieceNumber() + " (" + piece.getColor() + ")");
-                    }
-                }
-
-                // pointed at a piece of the current player that cannot move: say why
-                if (!handled && controller != null) {
-                    PieceHit any = hitAt(clickPt, false);
-                    if (any != null) {
-                        String why = controller.explainWhyNotMovable(any.piece);
-                        if (why != null) showMessage(why);
                     }
                 }
             }
@@ -1555,6 +1601,7 @@ public class GameView {
     }
 
     public void closeWindow() {
+        if (winnerTimer != null) winnerTimer.stop();
         animTimer.stop();
         hudTimer.stop();
         pulseTimer.stop();
