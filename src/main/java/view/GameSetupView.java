@@ -96,14 +96,13 @@ public class GameSetupView {
                 g2d.setColor(Theme.BACKGROUND);
                 g2d.fillRect(0, 0, getWidth(), getHeight());
 
-                PixelFont font = PixelFont.getInstance();
-                font.drawCentered(g2d, "game setup", getWidth() / 2, TITLE_Y + 34, 64, Color.WHITE);
-                font.draw(g2d, "players", PLAYERS_LABEL_X,
-                        MODE_BUTTON_Y + MODE_BUTTON_H / 2, 36, LABEL_COLOR);
+                UiFont.drawCentered(g2d, UiFont.Face.KA1, 64, "game setup", getWidth() / 2, TITLE_Y + 34, Color.WHITE);
+                UiFont.draw(g2d, UiFont.Face.KA1, 36, "players:", PLAYERS_LABEL_X,
+                        MODE_BUTTON_Y + MODE_BUTTON_H / 2, LABEL_COLOR);
 
                 if (!errorMessage.isEmpty()) {
-                    font.drawCentered(g2d, errorMessage, getWidth() / 2,
-                            ERROR_Y + 30, 30, Theme.ERROR);
+                    UiFont.drawCentered(g2d, UiFont.Face.ARCADE, 30, errorMessage, getWidth() / 2,
+                            ERROR_Y + 30, Theme.ERROR);
                 }
                 g2d.dispose();
             }
@@ -287,7 +286,7 @@ public class GameSetupView {
                 @Override
                 protected void paintComponent(Graphics g) {
                     Graphics2D g2d = (Graphics2D) g.create();
-                    PixelFont.getInstance().draw(g2d, text, 4, getHeight() / 2, 40, new Color(220, 235, 255));
+                    UiFont.draw(g2d, UiFont.Face.KA1, 40, text, 4, getHeight() / 2, new Color(220, 235, 255));
                     g2d.dispose();
                 }
             };

@@ -141,20 +141,20 @@ public class GameController {
         if (piece.isInBase()) {
             toPos = rules.getStartSquare(piece.getColor());
             piece.deploy(toPos);
-        } else if (rules.isAtHomeGate(piece)) {
-            toPos = GameRules.HOME_POSITION_OFFSET;
-            piece.moveTo(toPos, 1); // Enters home column at step 0
-        } else if (rules.isInHomeColumn(piece)) {
-            int nextHomeIndex = (piece.getStepsTaken() - GameRules.TRACK_LENGTH) + dice;
-            toPos = GameRules.HOME_POSITION_OFFSET + nextHomeIndex;
-            if (nextHomeIndex == GameRules.HOME_LENGTH - 1) {
-                piece.finish(toPos);
+        } else {
+            int newSteps = piece.getStepsTaken() + dice;
+            if (newSteps >= GameRules.TRACK_LENGTH) {
+                int homeIndex = newSteps - GameRules.TRACK_LENGTH;
+                toPos = GameRules.HOME_POSITION_OFFSET + homeIndex;
+                if (homeIndex == GameRules.HOME_LENGTH - 1) {
+                    piece.finish(toPos);
+                } else {
+                    piece.moveTo(toPos, dice);
+                }
             } else {
+                toPos = (rules.getStartSquare(piece.getColor()) + newSteps) % GameRules.TRACK_LENGTH;
                 piece.moveTo(toPos, dice);
             }
-        } else {
-            toPos = (rules.getStartSquare(piece.getColor()) + piece.getStepsTaken() + dice) % GameRules.TRACK_LENGTH;
-            piece.moveTo(toPos, dice);
         }
 
         // Check capture
