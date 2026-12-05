@@ -62,7 +62,6 @@ public class GameController {
             view.displayWindow();
             view.updateBoard(game.getPlayers());
             view.showTurn(game.getCurrentPlayer());
-            view.showMessage(game.getCurrentPlayer().getName() + "'s turn - roll the die!");
         }
     }
 
@@ -108,14 +107,14 @@ public class GameController {
             phase = TurnPhase.WAITING_FOR_ROLL;
             if (view != null) {
                 view.highlightValidPieces(Collections.emptyList());
+                view.showRolled(current, rolled);                 // the view shows it once the dice has stopped
                 view.showTurn(game.getCurrentPlayer());
-                view.showMessage(current.getName() + " rolled" + rolled + " (no valid moves).");
             }
         } else {
             phase = TurnPhase.WAITING_FOR_MOVE;
             if (view != null) {
                 view.highlightValidPieces(validPieces);
-                view.showMessage(current.getName() + " rolled" + rolled + " - select a piece.");
+                view.showRolled(current, rolled);
             }
         }
 
@@ -135,10 +134,10 @@ public class GameController {
             return false;
         }
 
-        // Execute movement
         int fromPos = piece.getPosition();
         int toPos;
 
+        // Execute movement
         if (piece.isInBase()) {
             toPos = rules.getStartSquare(piece.getColor());
             piece.deploy(toPos);
@@ -207,15 +206,13 @@ public class GameController {
         if (finishedPlayer == null && game.getDie().grantsExtraTurn()) {
             phase = TurnPhase.WAITING_FOR_ROLL;
             if (view != null) {
-                view.showTurn(game.getCurrentPlayer());
-                view.showMessage(current.getName() + " rolled a 6! - roll again!");
+                view.showRollAgain(current);
             }
         } else {
             game.nextTurn();
             phase = TurnPhase.WAITING_FOR_ROLL;
             if (view != null) {
                 view.showTurn(game.getCurrentPlayer());
-                view.showMessage(game.getCurrentPlayer().getName() + "'s turn - roll the die!");
             }
         }
 

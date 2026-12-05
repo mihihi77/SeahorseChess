@@ -3,7 +3,7 @@ package view;
 import javax.swing.*;
 import java.awt.*;
 
-/** A flat pixel-style button with a centered pixel-font label. Use setSelected() to highlight it. */
+/** A flat pixel-style button with a centered font.png label. */
 public class PixelButton extends JButton {
 
     private static final Color FILL_DISABLED = new Color(18, 24, 38);
@@ -35,13 +35,9 @@ public class PixelButton extends JButton {
         g2d.setStroke(new BasicStroke(selected ? 4 : 3));
         g2d.drawRect(2, 2, getWidth() - 4, getHeight() - 4);
 
-        PixelFont.getInstance().drawCenteredText(
-                g2d, label,
-                getWidth() / 2,
-                Math.max(4, (getHeight() - 48) / 2),
-                2, -28, 24,
-                Color.WHITE
-        );
+        PixelFont font = PixelFont.getInstance();
+        int size = font.fit(label, getWidth() - 40, 44, 16);
+        font.drawCentered(g2d, label, getWidth() / 2, getHeight() / 2, size, Color.WHITE);
         g2d.dispose();
     }
 }

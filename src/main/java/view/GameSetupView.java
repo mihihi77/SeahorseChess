@@ -24,7 +24,6 @@ public class GameSetupView {
             this.color = color;
         }
     }
-    private final String[] savedNames = {"", "", "", ""};
 
     public interface OnStartGameListener {
         void onStartGame(List<PlayerSetupData> players);
@@ -94,19 +93,14 @@ public class GameSetupView {
             protected void paintComponent(Graphics g) {
                 super.paintComponent(g);
                 Graphics2D g2d = (Graphics2D) g.create();
-                PixelFont font = PixelFont.getInstance();
-
                 g2d.setColor(Theme.BACKGROUND);
                 g2d.fillRect(0, 0, getWidth(), getHeight());
 
-                font.drawCenteredText(g2d, "game setup", getWidth() / 2, TITLE_Y,
-                        3, TEXT_SPACING, TITLE_WORD_SPACING, Color.WHITE);
-                font.drawText(g2d, "players:", PLAYERS_LABEL_X, PLAYERS_LABEL_Y,
-                        2, TEXT_SPACING, TEXT_WORD_SPACING, LABEL_COLOR);
+                PixelFont.getInstance().drawCentered(g2d,"game setup", getWidth() / 2, TITLE_Y + 34,64, Color.WHITE);
+                PixelFont.getInstance().draw(g2d, "players", PLAYERS_LABEL_X, MODE_BUTTON_Y + MODE_BUTTON_H / 2, 36, LABEL_COLOR);
 
                 if (!errorMessage.isEmpty()) {
-                    font.drawCenteredText(g2d, errorMessage, getWidth() / 2, ERROR_Y,
-                            2, TEXT_SPACING, TEXT_WORD_SPACING, Theme.ERROR);
+                    PixelFont.getInstance().drawCentered(g2d, errorMessage, getWidth() / 2, ERROR_Y + 30, 30, Theme.ERROR);
                 }
                 g2d.dispose();
             }
@@ -165,10 +159,6 @@ public class GameSetupView {
         btn2Players.setSelected(playerCount == 2);
         btn4Players.setSelected(playerCount == 4);
 
-        for (int i = 0; i < rows.size() && i < savedNames.length; i++) {
-            savedNames[i] = rows.get(i).nameField.getText();
-        }
-
         rowsContainer.removeAll();
         rows.clear();
         errorMessage = "";
@@ -184,9 +174,6 @@ public class GameSetupView {
 
             PlayerRow row = new PlayerRow(i, defaultColor, i * (rowHeight + gapY),
                     rowsContainer.getWidth(), rowHeight);
-            if (savedNames[i] != null && !savedNames[i].isEmpty()) {
-                row.nameField.setText(savedNames[i]);
-            }
             rows.add(row);
             rowsContainer.add(row.panel);
         }
@@ -198,20 +185,13 @@ public class GameSetupView {
     }
 
     private void handleColorPicked(PlayerRow picker, String colorName) {
-        String previousColor = picker.selectedColor;
-        if (colorName.equals(previousColor)) {
-            return;
-        }
-
+        picker.selectedColor = colorName;
         errorMessage = "";
 
-        for (PlayerRow other : rows) {
-            if (other != picker && colorName.equals(other.selectedColor)) {
-                other.selectedColor = previousColor;
-                break;
-            }
+        if (playerCount == 2 && rows.size() == 2) {
+            PlayerRow other = rows.get(picker.index == 0 ? 1 : 0);
+            other.selectedColor = OPPOSITE_COLOR.getOrDefault(colorName, other.selectedColor);
         }
-        picker.selectedColor = colorName;
 
         refreshColorButtons();
         setupPanel.repaint();
@@ -222,11 +202,18 @@ public class GameSetupView {
             for (Map.Entry<String, ColorSwatchButton> entry : row.colorButtons.entrySet()) {
                 String colorName = entry.getKey();
                 ColorSwatchButton button = entry.getValue();
-                button.setEnabled(true);
+                button.setEnabled(!isTakenByAnotherRow(row, colorName));
                 button.setSelected(colorName.equals(row.selectedColor));
                 button.repaint();
             }
         }
+    }
+
+    private boolean isTakenByAnotherRow(PlayerRow row, String colorName) {
+        for (PlayerRow other : rows) {
+            if (other != row && colorName.equals(other.selectedColor)) return true;
+        }
+        return false;
     }
 
     private void handleStartClicked() {
@@ -297,8 +284,7 @@ public class GameSetupView {
                 @Override
                 protected void paintComponent(Graphics g) {
                     Graphics2D g2d = (Graphics2D) g.create();
-                    PixelFont.getInstance().drawText(g2d, text, 4, Math.max(4, (getHeight() - 48) / 2),
-                            2, TEXT_SPACING, TEXT_WORD_SPACING, new Color(220, 235, 255));
+                    PixelFont.getInstance().draw(g2d, text, 4, getHeight() / 2, 40, new Color(220, 235, 255));
                     g2d.dispose();
                 }
             };

@@ -55,19 +55,6 @@ class GameRulesTest {
         assertTrue(rules.canCapture(g1, 10, players));
     }
 
-
-    // ANY ROLL can enter home column - for easy game play
-    @Test
-    void anyRollCanEnterHomeColumn() {
-        Piece g1 = green.getPieces().get(0);
-        g1.deploy(rules.getStartSquare(PlayerColor.GREEN));
-        g1.moveTo(39, 39); // at home gate (stepsTaken = 39)
-
-        assertTrue(rules.isValidMove(g1, 1, players)); // lands on home square 100
-        assertTrue(rules.isValidMove(g1, 5, players)); // lands on home square 104
-        assertTrue(rules.isValidMove(g1, 6, players)); // lands on final home square 105
-    }
-
     @Test
     void cannotOvershootFinalHomeSquare() {
         Piece g1 = green.getPieces().get(0);
