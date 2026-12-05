@@ -17,27 +17,28 @@ public class AuthLeaderboardTest {
     public static void main(String[] args) throws SQLException {
         PlayerDAO playerDAO = new PlayerDAO();
         GameDAO gameDAO = new GameDAO();
-        String prefix = "auth_" + UUID.randomUUID();
+        String prefix = "auth" + UUID.randomUUID().toString().replace("-", "").substring(0, 10);
         String hash = PasswordUtil.hash("TestPassword123!");
-        Player winner = playerDAO.register(prefix + "_a", hash);
-        Player loser = playerDAO.register(prefix + "_b", hash);
-        Player newcomer = playerDAO.register(prefix + "_c", hash);
+        Player winner = playerDAO.register("  " + prefix.toUpperCase(java.util.Locale.ROOT) + "A  ", hash);
+        Player loser = playerDAO.register(prefix + "b", hash);
+        Player newcomer = playerDAO.register(prefix + "c", hash);
 
-        Player loggedIn = playerDAO.authenticate(winner.getUsername(), hash);
+        check(winner.getUsername().equals(prefix + "a"), "Username not normalized");
+        Player loggedIn = playerDAO.authenticate("  " + winner.getUsername().toUpperCase(java.util.Locale.ROOT) + "  ", hash);
         check(loggedIn != null && loggedIn.getPlayerId() == winner.getPlayerId(), "Login failed");
         check(playerDAO.authenticate(winner.getUsername(), PasswordUtil.hash("WrongPassword")) == null,
                 "Wrong password accepted");
         check(playerDAO.authenticate(prefix + "_missing", hash) == null, "Unknown username accepted");
         try {
-            playerDAO.register(winner.getUsername(), hash);
+            playerDAO.register("  " + winner.getUsername().toUpperCase(java.util.Locale.ROOT) + "  ", hash);
             throw new IllegalStateException("Duplicate username accepted");
         } catch (SQLException e) {
             if (e.getErrorCode() != 1) throw e;
         }
         System.out.println("Register and authenticate: SUCCESS");
 
-        playerDAO.addPlayer(prefix + "_guest", "Test Guest");
-        Player guest = playerDAO.findByUsername(prefix + "_guest");
+        playerDAO.addPlayer("guest3_" + prefix, "Test Guest");
+        Player guest = playerDAO.findByUsername("guest3_" + prefix);
         check(guest != null, "Guest not created");
         check(playerDAO.authenticate(guest.getUsername(), hash) == null, "Guest login accepted");
         checkStats(gameDAO.getPlayerStats(newcomer.getPlayerId()), 0, 0);
@@ -74,6 +75,9 @@ public class AuthLeaderboardTest {
         check(history.get(2).getPlayerId() == guest.getPlayerId() && history.get(2).getFinalRank() == 3,
                 "Guest opponent missing");
         check(gameDAO.getMatchHistoryByPlayer(newcomer.getPlayerId()).isEmpty(), "New user has history");
+        List<MatchResult> slotTwoHistory = gameDAO.getMatchHistoryByPlayer(loser.getPlayerId());
+        check(slotTwoHistory.size() == 3 && slotTwoHistory.stream().allMatch(r -> r.getGameId() == completed),
+                "Slot 2 history missing shared game");
         System.out.println("Match history: SUCCESS");
 
         int found = 0;
