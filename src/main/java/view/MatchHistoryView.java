@@ -33,6 +33,10 @@ public class MatchHistoryView {
     private static final String[] GAME_COLUMNS = {"Game", "Time", "Result"};
     private static final String[] MOVE_COLUMNS = {"#", "Player", "Dice", "Piece", "From", "To", "Capture", "Time"};
 
+    public MatchHistoryView(Player loggedInUser) {
+
+    }
+
     /** One line of the top table. */
     static final class GameRow {
         final int gameId;
@@ -45,8 +49,8 @@ public class MatchHistoryView {
         }
     }
 
-    private final GameDAO gameDAO;
-    private final MoveDAO moveDAO;
+    private GameDAO gameDAO = new GameDAO();
+    private MoveDAO moveDAO = new MoveDAO();
 
     private JFrame frame;
     private JPanel content;
