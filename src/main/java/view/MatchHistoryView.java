@@ -7,7 +7,6 @@ import model.GameRecord;
 import model.MatchResult;
 import model.Move;
 import model.Player;
-import controller.SessionManager;
 
 import javax.swing.*;
 import javax.swing.border.EmptyBorder;
