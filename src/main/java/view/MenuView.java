@@ -17,10 +17,10 @@ import java.util.List;
 
 public class MenuView {
 
-    private static final int BUTTON_GAP = 16;
+    private static final int BUTTON_GAP = 24;
     private static final int MENU_BTN_W = 340;
     private static final int MENU_BTN_H = 80;
-    private static final double BUTTON_Y_RATIO = 0.53;
+    private static final double BUTTON_Y_RATIO = 0.575;
     private static final double WELCOME_Y_RATIO = 0.09;
     private static final int WELCOME_CHAR_DELAY_MS = 120;
     private static final int FALLBACK_FRAME_DELAY_MS = 100;
@@ -152,9 +152,6 @@ public class MenuView {
         JButton playButton = createMenuButton(
                 "play", new Color(162, 229, 181));
 
-        JButton settingButton = createMenuButton(
-                "setting", new Color(213, 181, 242));
-
         JButton rankingButton = createMenuButton(
                 "ranking", new Color(255, 225, 154));
 
@@ -162,13 +159,10 @@ public class MenuView {
                 "history", new Color(166, 216, 245));
 
         playButton.addActionListener(e -> onPlayPressed());
-        settingButton.addActionListener(e -> System.out.println("Open settings"));
         rankingButton.addActionListener(e -> new RankingView().displayWindow());
         historyButton.addActionListener(e -> new MatchHistoryView().displayWindow());
 
         panel.add(playButton);
-        panel.add(Box.createRigidArea(new Dimension(0, BUTTON_GAP)));
-        panel.add(settingButton);
         panel.add(Box.createRigidArea(new Dimension(0, BUTTON_GAP)));
         panel.add(rankingButton);
         panel.add(Box.createRigidArea(new Dimension(0, BUTTON_GAP)));
