@@ -55,13 +55,27 @@ public class GameView {
     }
 
     private HudMode hudMode = HudMode.NONE;
-    private Player hudNextTurn; // "p1's turn" shown under an invalid roll
-    private static final String INVALID_MOVE_NOTE = "invalid move";
+    private Player hudNextTurn;
+    private static final String INVALID_MOVE_NOTE = "invalid move!";
+    private boolean invalidMoveVisible = false;
     private Player hudPlayer;
     private int hudValue;
     private String hudNote = "";
     private final java.util.ArrayDeque<Runnable> hudQueue = new java.util.ArrayDeque<>();
     private long hudBlockedUntil = 0L;
+    private final Timer invalidMoveTimer = new Timer(2000, e -> {
+        invalidMoveVisible = false;
+
+        if (hudNextTurn != null) {
+            hudMode = HudMode.TURN;
+            hudPlayer = hudNextTurn;
+            hudNextTurn = null;
+            hudValue = 0;
+            hudNote = "";
+        }
+
+        repaintBoard();
+    });
 
     private static final String BOARD_IMAGE_PATH = "resources/board.png";
     private static final String[] PIECE_SEARCH_DIRS = {
@@ -221,7 +235,7 @@ public class GameView {
         final boolean facingRight;
 
         PieceDraw(Piece piece, double x, double y, double lift, double scaleX, double scaleY,
-                double hopHeight, int layer, boolean pickable, boolean facingRight) {
+                  double hopHeight, int layer, boolean pickable, boolean facingRight) {
             this.piece = piece;
             this.x = x;
             this.y = y;
@@ -665,6 +679,8 @@ public class GameView {
 
         // the roll button was pressed: finish any pending turn text, then clear the box
         drainHudQueue();
+        invalidMoveTimer.stop();
+        invalidMoveVisible = false;
         hudMode = HudMode.NONE;
         hudNextTurn = null;
         hudValue = 0;
@@ -740,9 +756,8 @@ public class GameView {
         syncPlayersFromController();
         hudDo(() -> {
             activePlayer = currentPlayer;
-            if (hudMode == HudMode.ROLLED && INVALID_MOVE_NOTE.equals(hudNote)) {
-                // the previous player could not move: keep "p4 rolled 3 / invalid move" until
-                // the next roll
+            if (hudMode == HudMode.ROLLED && invalidMoveVisible) {
+                // Keep the invalid roll and next player's name until the message expires.
                 hudNextTurn = currentPlayer;
             } else {
                 hudMode = HudMode.TURN;
@@ -767,33 +782,30 @@ public class GameView {
         });
     }
 
-    /**
-     * "p1 rolled 4": appears when the dice has stopped, stays until the turn moves
-     * on.
-     */
     public void showRolled(Player player, int value) {
         showRolled(player, value, true);
     }
 
-    /**
-     * Same, and when the player has no legal move the box also says "invalid move".
-     */
     public void showRolled(Player player, int value, boolean canMove) {
         hudDo(() -> {
             hudMode = HudMode.ROLLED;
             hudPlayer = player;
             hudNextTurn = null;
             hudValue = value;
-            hudNote = canMove ? "" : INVALID_MOVE_NOTE;
+            hudNote = "";
+
+            invalidMoveTimer.stop();
+            invalidMoveVisible = !canMove;
+            if (invalidMoveVisible) {
+                invalidMoveTimer.setRepeats(false);
+                invalidMoveTimer.restart();
+            }
+
             hudBlockedUntil = nowMs() + ROLLED_HOLD_MS;
             repaintBoard();
         });
     }
 
-    /**
-     * A short plain note under the box content (for example why a piece cannot
-     * move).
-     */
     public void showMessage(String message) {
         hudNote = (message != null) ? message : "";
         repaintBoard();
@@ -807,8 +819,11 @@ public class GameView {
         highlightedPieces.clear();
         hoveredPiece = null;
         hudDo(() -> {
+            invalidMoveTimer.stop();
+            invalidMoveVisible = false;
             hudMode = HudMode.NONE;
             hudPlayer = null;
+            hudNextTurn = null;
             hudNote = "game over";
             repaintBoard();
         });
@@ -1304,7 +1319,10 @@ public class GameView {
      */
     private void drawHudInfo(Graphics2D g2d) {
         boolean hasHeader = hudMode != HudMode.NONE && hudPlayer != null;
-        boolean hasNote = hudNote != null && !hudNote.isEmpty();
+        String visibleNote = invalidMoveVisible
+                ? INVALID_MOVE_NOTE
+                : hudNote;
+        boolean hasNote = visibleNote != null && !visibleNote.isEmpty();
         if (!hasHeader && !hasNote)
             return;
 
@@ -1345,8 +1363,13 @@ public class GameView {
             if (hasHeader)
                 rows.add(new HudRow(8, (g, top) -> {
                 }));
-            for (String line : wrapWords(font, NOTE_SIZE, hudNote.toLowerCase(), innerW)) {
-                rows.add(new HudRow(30, (g, top) -> font.drawCentered(g, line, midX, top + 15, NOTE_SIZE, HUD_TEXT)));
+            Color noteColor = invalidMoveVisible
+                    ? new Color(210, 45, 55)
+                    : HUD_TEXT;
+
+            for (String line : wrapWords(font, NOTE_SIZE, visibleNote.toLowerCase(), innerW)) {
+                rows.add(new HudRow(30, (g, top) ->
+                        font.drawCentered(g, line, midX, top + 15, NOTE_SIZE, noteColor)));
             }
         }
 
@@ -1739,6 +1762,8 @@ public class GameView {
     }
 
     public void closeWindow() {
+        invalidMoveTimer.stop();
+        invalidMoveVisible = false;
         if (winnerTimer != null)
             winnerTimer.stop();
         animTimer.stop();
