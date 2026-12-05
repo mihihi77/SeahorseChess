@@ -143,9 +143,42 @@ final class UiKit {
     }
 
     static JScrollPane scroll(JTable table) {
-        JScrollPane sp = new JScrollPane(table);
-        sp.setBorder(new LineBorder(EDGE, 3));
+        JScrollPane sp = new JScrollPane(table) {
+            @Override
+            public void paint(Graphics g) {
+                Graphics2D g2d = (Graphics2D) g.create();
+
+                g2d.setRenderingHint(
+                        RenderingHints.KEY_ANTIALIASING,
+                        RenderingHints.VALUE_ANTIALIAS_OFF
+                );
+
+                int w = getWidth();
+                int h = getHeight();
+
+                g2d.clip(PixelRoundButton.roundArea(
+                        0, 0, w, h, 4));
+
+                super.paint(g2d);
+
+                java.awt.geom.Area border =
+                        PixelRoundButton.roundArea(0, 0, w, h, 4);
+
+                border.subtract(
+                        PixelRoundButton.roundArea(
+                                3, 3, w - 6, h - 6, 2));
+
+                g2d.setColor(EDGE);
+                g2d.fill(border);
+
+                g2d.dispose();
+            }
+        };
+
+        sp.setOpaque(false);
+        sp.setBorder(new EmptyBorder(3, 3, 3, 3));
         sp.getViewport().setBackground(PANEL);
+
         return sp;
     }
 

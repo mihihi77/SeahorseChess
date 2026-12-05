@@ -272,16 +272,33 @@ public class UserProfileView extends JFrame {
     }
 
     private JPanel createCard() {
-        JPanel panel = new JPanel();
+        JPanel panel = new JPanel() {
+            @Override
+            protected void paintComponent(Graphics g) {
+                Graphics2D g2d = (Graphics2D) g.create();
 
-        panel.setBackground(UiKit.PANEL);
+                g2d.setRenderingHint(
+                        RenderingHints.KEY_ANTIALIASING,
+                        RenderingHints.VALUE_ANTIALIAS_OFF
+                );
 
-        panel.setBorder(
-                BorderFactory.createCompoundBorder(
-                        new LineBorder(UiKit.EDGE, 3),
-                        new EmptyBorder(14, 16, 14, 16)
-                )
-        );
+                int w = getWidth();
+                int h = getHeight();
+
+                g2d.setColor(UiKit.EDGE);
+                g2d.fill(PixelRoundButton.roundArea(
+                        0, 0, w, h, 4));
+
+                g2d.setColor(UiKit.PANEL);
+                g2d.fill(PixelRoundButton.roundArea(
+                        3, 3, w - 6, h - 6, 2));
+
+                g2d.dispose();
+            }
+        };
+
+        panel.setOpaque(false);
+        panel.setBorder(new EmptyBorder(17, 19, 17, 19));
 
         return panel;
     }
