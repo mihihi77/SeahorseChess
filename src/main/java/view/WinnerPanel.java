@@ -196,6 +196,36 @@ public class WinnerPanel extends JPanel {
         // podium: 2nd | 1st | 3rd, the player's name sits inside the box under the
         // trophy
         int baseY = h / 2 + 150;
+        if (names.size() == 2) {
+            int cx = w / 2;
+            int bw = 300;
+            int bh = 160;
+
+            drawBox(g2d, cx - bw / 2, baseY - bh,
+                    bw, bh, BOX_BORDER[0]);
+
+            String winner = names.get(0);
+            int size = font.fit(winner, bw - 40, 40, 14);
+
+            font.drawCentered(g2d, winner, cx,
+                    baseY - bh / 2, size, DARK);
+
+            drawTrophy(g2d, 0, cx,
+                    baseY - bh, TROPHY_DRAW_H[0]);
+
+            int loserY = baseY + 36;
+
+            drawBox(g2d, cx - bw / 2, loserY,
+                    bw, 64, new Color(150, 160, 182));
+
+            String loser = names.get(1);
+
+            font.drawCentered(g2d, loser, cx, loserY + 32,
+                    font.fit(loser, bw - 40, 30, 14), DARK);
+
+            g2d.dispose();
+            return;
+        }
         int[] order = { 1, 0, 2 };
         int[] colX = { w / 2 - 340, w / 2, w / 2 + 340 };
         int[] blockH = { 110, 160, 90 };
@@ -310,8 +340,7 @@ public class WinnerPanel extends JPanel {
 
             PixelFont font = PixelFont.getInstance();
             int size = font.fit(label, w - 40, 60, 20);
-            // drawing the text over its own 1 px outline makes the letters bolder
-            font.drawCenteredOutlined(g2d, label, w / 2, h / 2 + (pressed ? 3 : 0), size, TEXT, TEXT, 1);
+            font.drawCentered(g2d, label, w / 2, h / 2 + (pressed ? 3 : 0), size, TEXT);
             g2d.dispose();
         }
     }

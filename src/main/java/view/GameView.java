@@ -856,6 +856,8 @@ public class GameView {
             names.add(p.getName() != null ? p.getName() : "?");
             colors.add(colorFor(p.getColor()));
         }
+        System.out.println("Setup players: " + players.size());
+        System.out.println("Ranked names: " + names);
 
         pulseTimer.stop(); // nothing blinks under the overlay any more
         winnerPanel = new WinnerPanel(
