@@ -1130,11 +1130,14 @@ public class GameView {
 
     private void confirmExit() {
         hideExitConfirm();
+
         if (controller != null) {
             controller.exitGame();
         } else {
             closeWindow();
         }
+
+        new MenuView().displayWindow();
     }
 
     private void addPieceClickListener() {

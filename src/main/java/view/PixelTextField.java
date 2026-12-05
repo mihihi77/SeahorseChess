@@ -11,10 +11,13 @@ public class PixelTextField extends JPanel {
     private static final int DEFAULT_H = 64;
     private static final int BLINK_MS = 500;
     private static final int PADDING_X = 16;
-    private static final int BORDER_INSET = 2;
     private static final int CURSOR_GAP = 4;
 
+    private static final int U = 3;        // one "pixel" of corner rounding
+    private static final int BORDER = 3;   // border thickness
+
     private static final Color FIELD_BG = new Color(20, 28, 48);
+    private static final Color FIELD_BG_LOCKED = new Color(16, 44, 56);
     private static final Color BORDER_IDLE = new Color(90, 110, 150);
     private static final String PLACEHOLDER = "enter name";
     private static final int TEXT_SIZE = 32;
@@ -23,6 +26,8 @@ public class PixelTextField extends JPanel {
     private final int maxLength;
     private final Timer blinkTimer;
 
+    private Color fillColor = FIELD_BG;
+
     private boolean focused = false;
     private boolean showCursor = true;
     private boolean editable = true;
@@ -30,7 +35,7 @@ public class PixelTextField extends JPanel {
     public PixelTextField(int maxLength) {
         this.maxLength = maxLength;
         setPreferredSize(new Dimension(DEFAULT_W, DEFAULT_H));
-        setBackground(FIELD_BG);
+        setOpaque(false); // we paint our own rounded background
         setFocusable(true);
 
         blinkTimer = new Timer(BLINK_MS, e -> {
@@ -126,25 +131,40 @@ public class PixelTextField extends JPanel {
             focused = false;
             showCursor = false;
         }
-        setBackground(editable ? FIELD_BG : new Color(16, 44, 56));
+        fillColor = editable ? FIELD_BG : FIELD_BG_LOCKED;
         repaint();
     }
 
     @Override
     protected void paintComponent(Graphics g) {
-        super.paintComponent(g);
-        Graphics2D g2d = (Graphics2D) g;
+        Graphics2D g2d = (Graphics2D) g.create();
 
-        g2d.setColor(focused ? Theme.ACCENT : BORDER_IDLE);
-        g2d.setStroke(new BasicStroke(3));
-        g2d.drawRect(BORDER_INSET, BORDER_INSET, getWidth() - 2 * BORDER_INSET, getHeight() - 2 * BORDER_INSET);
+        // no antialiasing to keep the crisp pixel look
+        g2d.setRenderingHint(
+                RenderingHints.KEY_ANTIALIASING,
+                RenderingHints.VALUE_ANTIALIAS_OFF
+        );
+
+        int w = getWidth();
+        int h = getHeight();
+
+        // rounded border
+        fillPixelRounded(g2d, 0, 0, w, h, U, focused ? Theme.ACCENT : BORDER_IDLE);
+
+        // rounded fill inside
+        fillPixelRounded(
+                g2d,
+                BORDER, BORDER,
+                w - 2 * BORDER, h - 2 * BORDER,
+                2, fillColor
+        );
 
         boolean showPlaceholder = text.length() == 0 && !focused;
         String display = showPlaceholder ? PLACEHOLDER : text.toString();
         Color textColor = showPlaceholder ? Color.GRAY : Color.WHITE;
 
         PixelFont font = PixelFont.getInstance();
-        int midY = getHeight() / 2;
+        int midY = h / 2;
         font.draw(g2d, display, PADDING_X, midY, TEXT_SIZE, textColor);
 
         if (focused && showCursor) {
@@ -153,5 +173,17 @@ public class PixelTextField extends JPanel {
             g2d.setColor(Color.WHITE);
             g2d.fillRect(cursorX, midY - cursorH / 2, 4, cursorH);
         }
+
+        g2d.dispose();
+    }
+
+    /** Pixel-style rounded rectangle (2 steps per corner). */
+    private static void fillPixelRounded(
+            Graphics2D g2d, int x, int y, int w, int h, int u, Color c
+    ) {
+        g2d.setColor(c);
+        g2d.fillRect(x + 2 * u, y, w - 4 * u, h);
+        g2d.fillRect(x + u, y + u, w - 2 * u, h - 2 * u);
+        g2d.fillRect(x, y + 2 * u, w, h - 4 * u);
     }
 }

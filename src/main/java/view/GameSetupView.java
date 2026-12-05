@@ -392,16 +392,25 @@ public class GameSetupView {
                         / playerCount;
 
         for (int i = 0; i < playerCount; i++) {
-            String fallback = playerCount == 2
-                    ? (i == 0 ? "RED" : "YELLOW")
-                    : colorNames.get(i % colorNames.size());
+            String initialColor;
 
-            String initialColor = pickAvailableColor(
-                    savedColors[i],
-                    fallback,
-                    assignedColors,
-                    colorNames
-            );
+            if (playerCount == 2) {
+                if (i == 0) {
+                    initialColor = savedColors[0] != null
+                            && Theme.PLAYER_COLORS.containsKey(savedColors[0])
+                            ? savedColors[0]
+                            : "RED";
+                } else {
+                    initialColor = getOppositeColor(rows.get(0).selectedColor);
+                }
+            } else {
+                initialColor = pickAvailableColor(
+                        savedColors[i],
+                        colorNames.get(i % colorNames.size()),
+                        assignedColors,
+                        colorNames
+                );
+            }
 
             assignedColors.add(initialColor);
 
@@ -459,10 +468,24 @@ public class GameSetupView {
         return allColors.get(0);
     }
 
+    private String getOppositeColor(String colorName) {
+        return switch (colorName) {
+            case "RED" -> "YELLOW";
+            case "YELLOW" -> "RED";
+            case "GREEN" -> "BLUE";
+            case "BLUE" -> "GREEN";
+            default -> throw new IllegalArgumentException("Unknown color: " + colorName);
+        };
+    }
+
     private void handleColorPicked(
             PlayerRow picker,
             String colorName
     ) {
+        if (slotAuthPanel != null && slotAuthPanel.isVisible()) {
+            return;
+        }
+
         String previousColor = picker.selectedColor;
 
         if (colorName.equals(previousColor)) {
@@ -471,16 +494,27 @@ public class GameSetupView {
 
         errorMessage = "";
 
-        for (PlayerRow other : rows) {
-            if (other != picker
-                    && colorName.equals(other.selectedColor)) {
+        if (playerCount == 2) {
+            PlayerRow other = rows.get(1 - picker.index);
 
-                other.selectedColor = previousColor;
-                break;
+            picker.selectedColor = colorName;
+            other.selectedColor = getOppositeColor(colorName);
+        } else {
+            for (PlayerRow other : rows) {
+                if (other != picker
+                        && colorName.equals(other.selectedColor)) {
+
+                    other.selectedColor = previousColor;
+                    break;
+                }
             }
+
+            picker.selectedColor = colorName;
         }
 
-        picker.selectedColor = colorName;
+        for (PlayerRow row : rows) {
+            savedColors[row.index] = row.selectedColor;
+        }
 
         refreshColorButtons();
         setupPanel.repaint();
@@ -565,6 +599,63 @@ public class GameSetupView {
         }
     }
 
+    /**
+     * Row box: yellow pixel-rounded border with a darker
+     * bottom edge for depth.
+     */
+    private static class PixelBoxPanel extends JPanel {
+
+        private static final int U = 3;       // one "pixel" of corner rounding
+        private static final int BORDER = 3;  // yellow border thickness
+
+        private static final Color YELLOW = new Color(255, 196, 30);
+        private static final Color YELLOW_DARK = new Color(190, 120, 0);
+        private static final Color FILL = new Color(12, 34, 62);
+
+        PixelBoxPanel() {
+            super(null);
+            setOpaque(false);
+        }
+
+        @Override
+        protected void paintComponent(Graphics g) {
+            Graphics2D g2d = (Graphics2D) g.create();
+
+            g2d.setRenderingHint(
+                    RenderingHints.KEY_ANTIALIASING,
+                    RenderingHints.VALUE_ANTIALIAS_OFF
+            );
+
+            int w = getWidth();
+            int h = getHeight();
+
+            // dark bottom layer = depth
+            fillPixelRounded(g2d, 0, 0, w, h, U, YELLOW_DARK);
+
+            // yellow border
+            fillPixelRounded(g2d, 0, 0, w, h - U, U, YELLOW);
+
+            // dark fill inside
+            fillPixelRounded(
+                    g2d,
+                    BORDER, BORDER,
+                    w - 2 * BORDER, h - U - 2 * BORDER,
+                    2, FILL
+            );
+
+            g2d.dispose();
+        }
+
+        private static void fillPixelRounded(
+                Graphics2D g2d, int x, int y, int w, int h, int u, Color c
+        ) {
+            g2d.setColor(c);
+            g2d.fillRect(x + 2 * u, y, w - 4 * u, h);
+            g2d.fillRect(x + u, y + u, w - 2 * u, h - 2 * u);
+            g2d.fillRect(x, y + 2 * u, w, h - 4 * u);
+        }
+    }
+
     private class PlayerRow {
 
         private static final int SLOT_LABEL_X = 24;
@@ -602,17 +693,9 @@ public class GameSetupView {
             this.index = index;
             this.selectedColor = initialColor;
 
-            panel = new JPanel(null);
+            panel = new PixelBoxPanel();
 
             panel.setBounds(0, y, width, height);
-            panel.setBackground(new Color(12, 34, 62));
-
-            panel.setBorder(
-                    BorderFactory.createLineBorder(
-                            new Color(65, 95, 135),
-                            3
-                    )
-            );
 
             addSlotLabel(height);
 

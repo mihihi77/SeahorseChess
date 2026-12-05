@@ -149,10 +149,17 @@ public class MenuView {
         panel.setLayout(new BoxLayout(panel, BoxLayout.Y_AXIS));
         panel.setOpaque(false);
 
-        JButton playButton = createMenuButton("play");
-        JButton settingButton = createMenuButton("setting");
-        JButton rankingButton = createMenuButton("ranking");
-        JButton historyButton = createMenuButton("history");
+        JButton playButton = createMenuButton(
+                "play", new Color(162, 229, 181));
+
+        JButton settingButton = createMenuButton(
+                "setting", new Color(213, 181, 242));
+
+        JButton rankingButton = createMenuButton(
+                "ranking", new Color(255, 225, 154));
+
+        JButton historyButton = createMenuButton(
+                "history", new Color(166, 216, 245));
 
         playButton.addActionListener(e -> onPlayPressed());
         settingButton.addActionListener(e -> System.out.println("Open settings"));
@@ -166,6 +173,7 @@ public class MenuView {
         panel.add(rankingButton);
         panel.add(Box.createRigidArea(new Dimension(0, BUTTON_GAP)));
         panel.add(historyButton);
+
         return panel;
     }
 
@@ -297,16 +305,17 @@ public class MenuView {
         }).displayWindow();
     }
 
-    /**
-     * Pixel box with a black border and a light, slightly see-through white inside.
-     */
-    private JButton createMenuButton(String label) {
-        PixelRoundButton btn = new PixelRoundButton(label, 0, 0, MENU_BTN_W, MENU_BTN_H,
-                Color.BLACK, new Color(255, 255, 255, 205), Color.BLACK, 48);
+    private JButton createMenuButton(String label, Color fill) {
+        PixelRoundButton btn = new PixelRoundButton(
+                label, 0, 0, MENU_BTN_W, MENU_BTN_H,
+                Color.BLACK, fill, Color.BLACK, 64
+        );
+
         Dimension size = new Dimension(MENU_BTN_W, MENU_BTN_H);
         btn.setPreferredSize(size);
         btn.setMaximumSize(size);
         btn.setAlignmentX(Component.CENTER_ALIGNMENT);
+
         return btn;
     }
 
