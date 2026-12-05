@@ -14,13 +14,14 @@ public class PixelFont {
 
     private static final String SHEET_NAME = "font.png";
     private static final int CELL_SIZE = 32;
-    private static final int SHEET_COLS = 9;
+    private static final int SHEET_COLS = 8;
     private static final String CHAR_ORDER =
-            "abcdefghi" +
-                    "jklmnopqr" +
-                    "stuvwxyz0" +
-                    "123456789" +
-                    ".,!?";
+            "abcdefgh" +
+                    "ijklmnop" +
+                    "qrstuvwx" +
+                    "yz012345" +
+                    "6789.,!?" +
+                    "%@#•";
 
     private static final double SPACING_RATIO = -14.0 / CELL_SIZE;
     private static final double WORD_SPACING_RATIO = 14.0 / CELL_SIZE;

@@ -1,6 +1,7 @@
 package view;
 
 import controller.SessionManager;
+import controller.SlotAuthValidator;
 import model.Player;
 
 import javax.swing.*;
@@ -12,13 +13,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-/*
-* Auto-fill slot 1 when logged in
-* Allows play-as-guest
-* Preserves typed-name across 2p/4p
-* Fixed color swapping
-* */
-
 public class GameSetupView {
 
     public static class PlayerSetupData {
@@ -29,7 +23,12 @@ public class GameSetupView {
         public final String colorName;
         public final Color color;
 
-        public PlayerSetupData(int slotIndex, String name, String colorName, Color color) {
+        public PlayerSetupData(
+                int slotIndex,
+                String name,
+                String colorName,
+                Color color
+        ) {
             this(slotIndex, null, null, name, colorName, color);
         }
 
@@ -59,15 +58,19 @@ public class GameSetupView {
     private static final int MODE_BUTTON_Y = 120;
     private static final int MODE_BUTTON_W = 160;
     private static final int MODE_BUTTON_H = 62;
+
     private static final int ROWS_X = 110;
     private static final int ROWS_Y = 210;
     private static final int ROWS_H = 490;
+
     private static final int ERROR_Y = 720;
     private static final int NAV_BUTTON_Y = 765;
     private static final int NAV_BUTTON_W = 280;
     private static final int NAV_BUTTON_H = 64;
 
-    private static final Color LABEL_COLOR = new Color(210, 235, 255);
+    private static final Color LABEL_COLOR =
+            new Color(210, 235, 255);
+
     private static final int MAX_NAME_LENGTH = 16;
 
     private final MenuView parentMenu;
@@ -79,24 +82,41 @@ public class GameSetupView {
     private final String[] savedUsernames = {null, null, null, null};
     private final String[] savedColors = {null, null, null, null};
 
+    private final boolean hostLoggedIn;
+
     private JFrame frame;
     private JPanel setupPanel;
     private JPanel rowsContainer;
+
     private PixelButton btn2Players;
     private PixelButton btn4Players;
+
+    private AuthPanel slotAuthPanel;
+    private PlayerRow pendingAuthRow;
 
     private int playerCount = 4;
     private String errorMessage = "";
 
-    public GameSetupView(MenuView parentMenu, OnStartGameListener startListener) {
+    public GameSetupView(
+            MenuView parentMenu,
+            OnStartGameListener startListener
+    ) {
         this.parentMenu = parentMenu;
         this.startListener = startListener;
 
         Player host = SessionManager.getCurrentUser();
-        if (host != null && host.getPlayerId() > 0) {
-            String displayName = (host.getName() != null && !host.getName().isBlank())
-                    ? host.getName()
-                    : host.getUsername();
+
+        hostLoggedIn = SessionManager.isLoggedIn()
+                && host != null
+                && host.getPlayerId() > 0;
+
+        if (hostLoggedIn) {
+            String displayName =
+                    host.getName() != null
+                            && !host.getName().isBlank()
+                            ? host.getName()
+                            : host.getUsername();
+
             savedPlayerIds[0] = host.getPlayerId();
             savedUsernames[0] = host.getUsername();
             savedNames[0] = displayName != null ? displayName : "";
@@ -111,35 +131,85 @@ public class GameSetupView {
         addRowsContainer();
         addNavigationButtons();
 
+        slotAuthPanel = new AuthPanel(
+                Theme.WIN_W,
+                Theme.WIN_H,
+                this::onSlotAuthenticated,
+                this::closeSlotAuth
+        );
+
+        setupPanel.add(slotAuthPanel);
+        setupPanel.setComponentZOrder(slotAuthPanel, 0);
+
         rebuildPlayerRows();
+
         Theme.showFrame(frame, setupPanel);
     }
 
     private JPanel createSetupPanel() {
         JPanel panel = new JPanel(null) {
+
             @Override
             protected void paintComponent(Graphics g) {
                 super.paintComponent(g);
+
                 Graphics2D g2d = (Graphics2D) g.create();
+
                 g2d.setColor(Theme.BACKGROUND);
                 g2d.fillRect(0, 0, getWidth(), getHeight());
 
-                PixelFont.getInstance().drawCentered(g2d, "game setup", getWidth() / 2, TITLE_Y + 34, 64, Color.WHITE);
-                PixelFont.getInstance().draw(g2d, "players", PLAYERS_LABEL_X, MODE_BUTTON_Y + MODE_BUTTON_H / 2, 36, LABEL_COLOR);
+                PixelFont font = PixelFont.getInstance();
+
+                font.drawCentered(
+                        g2d,
+                        "game setup",
+                        getWidth() / 2,
+                        TITLE_Y + 34,
+                        64,
+                        Color.WHITE
+                );
+
+                font.draw(
+                        g2d,
+                        "players",
+                        PLAYERS_LABEL_X,
+                        MODE_BUTTON_Y + MODE_BUTTON_H / 2,
+                        36,
+                        LABEL_COLOR
+                );
 
                 if (!errorMessage.isEmpty()) {
-                    PixelFont.getInstance().drawCentered(g2d, errorMessage, getWidth() / 2, ERROR_Y + 30, 30, Theme.ERROR);
+                    font.drawCentered(
+                            g2d,
+                            errorMessage,
+                            getWidth() / 2,
+                            ERROR_Y + 30,
+                            30,
+                            Theme.ERROR
+                    );
                 }
+
                 g2d.dispose();
             }
         };
-        panel.setPreferredSize(new Dimension(Theme.WIN_W, Theme.WIN_H));
+
+        panel.setPreferredSize(
+                new Dimension(Theme.WIN_W, Theme.WIN_H)
+        );
+
         return panel;
     }
 
     private void addModeButtons() {
-        btn2Players = new PixelButton("2p", 400, MODE_BUTTON_Y, MODE_BUTTON_W, MODE_BUTTON_H);
-        btn4Players = new PixelButton("4p", 600, MODE_BUTTON_Y, MODE_BUTTON_W, MODE_BUTTON_H);
+        btn2Players = new PixelButton(
+                "2p", 400, MODE_BUTTON_Y,
+                MODE_BUTTON_W, MODE_BUTTON_H
+        );
+
+        btn4Players = new PixelButton(
+                "4p", 600, MODE_BUTTON_Y,
+                MODE_BUTTON_W, MODE_BUTTON_H
+        );
 
         btn2Players.addActionListener(e -> setPlayerCount(2));
         btn4Players.addActionListener(e -> setPlayerCount(4));
@@ -151,13 +221,27 @@ public class GameSetupView {
     private void addRowsContainer() {
         rowsContainer = new JPanel(null);
         rowsContainer.setOpaque(false);
-        rowsContainer.setBounds(ROWS_X, ROWS_Y, Theme.WIN_W - 2 * ROWS_X, ROWS_H);
+
+        rowsContainer.setBounds(
+                ROWS_X,
+                ROWS_Y,
+                Theme.WIN_W - 2 * ROWS_X,
+                ROWS_H
+        );
+
         setupPanel.add(rowsContainer);
     }
 
     private void addNavigationButtons() {
-        PixelButton backButton = new PixelButton("back", 260, NAV_BUTTON_Y, NAV_BUTTON_W, NAV_BUTTON_H);
-        PixelButton startButton = new PixelButton("start", 740, NAV_BUTTON_Y, NAV_BUTTON_W, NAV_BUTTON_H);
+        PixelButton backButton = new PixelButton(
+                "back", 260, NAV_BUTTON_Y,
+                NAV_BUTTON_W, NAV_BUTTON_H
+        );
+
+        PixelButton startButton = new PixelButton(
+                "start", 740, NAV_BUTTON_Y,
+                NAV_BUTTON_W, NAV_BUTTON_H
+        );
 
         backButton.addActionListener(e -> goBack());
         startButton.addActionListener(e -> handleStartClicked());
@@ -167,12 +251,21 @@ public class GameSetupView {
     }
 
     private void setPlayerCount(int count) {
+        if (slotAuthPanel != null && slotAuthPanel.isVisible()) {
+            return;
+        }
+
         playerCount = count;
         rebuildPlayerRows();
     }
 
     private void goBack() {
+        if (slotAuthPanel != null && slotAuthPanel.isVisible()) {
+            return;
+        }
+
         frame.dispose();
+
         if (parentMenu != null) {
             parentMenu.displayWindow();
         }
@@ -183,12 +276,98 @@ public class GameSetupView {
         setupPanel.repaint();
     }
 
+    private void openSlotAuth(PlayerRow row) {
+        pendingAuthRow = row;
+        errorMessage = "";
+
+        slotAuthPanel.open();
+        setupPanel.repaint();
+    }
+
+    private void closeSlotAuth() {
+        slotAuthPanel.close();
+        pendingAuthRow = null;
+        setupPanel.repaint();
+    }
+
+    private void onSlotAuthenticated(Player authed) {
+        if (pendingAuthRow == null) {
+            return;
+        }
+
+        int i = pendingAuthRow.index;
+
+        String err = SlotAuthValidator.validateSlotSignIn(
+                authed,
+                i,
+                savedPlayerIds
+        );
+
+        if (err != null) {
+            slotAuthPanel.showExternalError(err);
+            return;
+        }
+
+        String displayName =
+                authed.getName() != null
+                        && !authed.getName().isBlank()
+                        ? authed.getName()
+                        : authed.getUsername();
+
+        savedPlayerIds[i] = authed.getPlayerId();
+        savedUsernames[i] = authed.getUsername();
+        savedNames[i] = displayName;
+
+        pendingAuthRow.setAuthenticatedPlayer(
+                savedPlayerIds[i],
+                savedUsernames[i],
+                savedNames[i]
+        );
+
+        closeSlotAuth();
+    }
+
+    private void handleAuthButton(PlayerRow row) {
+        if (slotAuthPanel.isVisible()) {
+            return;
+        }
+
+        if (row.index == 0 && hostLoggedIn) {
+            return;
+        }
+
+        if (row.playerId == null) {
+            openSlotAuth(row);
+        } else {
+            signOutSlot(row);
+        }
+    }
+
+    private void signOutSlot(PlayerRow row) {
+        int i = row.index;
+
+        if (i == 0 && hostLoggedIn) {
+            return;
+        }
+
+        savedPlayerIds[i] = null;
+        savedUsernames[i] = null;
+        savedNames[i] = "";
+
+        row.clearAuthenticatedPlayer();
+
+        errorMessage = "";
+        setupPanel.repaint();
+    }
+
     private void rebuildPlayerRows() {
         for (int i = 0; i < rows.size() && i < savedNames.length; i++) {
             PlayerRow existing = rows.get(i);
+
             if (existing.playerId == null) {
                 savedNames[i] = existing.nameField.getText();
             }
+
             savedColors[i] = existing.selectedColor;
         }
 
@@ -197,26 +376,52 @@ public class GameSetupView {
 
         rowsContainer.removeAll();
         rows.clear();
+
         errorMessage = "";
 
-        List<String> colorNames = new ArrayList<>(Theme.PLAYER_COLORS.keySet());
+        List<String> colorNames =
+                new ArrayList<>(Theme.PLAYER_COLORS.keySet());
+
         Set<String> assignedColors = new HashSet<>();
-        int gapY = (playerCount == 2) ? 36 : 16;
-        int rowHeight = (rowsContainer.getHeight() - gapY * (playerCount - 1)) / playerCount;
+
+        int gapY = playerCount == 2 ? 36 : 16;
+
+        int rowHeight =
+                (rowsContainer.getHeight()
+                        - gapY * (playerCount - 1))
+                        / playerCount;
 
         for (int i = 0; i < playerCount; i++) {
-            String fallback = (playerCount == 2)
+            String fallback = playerCount == 2
                     ? (i == 0 ? "RED" : "YELLOW")
                     : colorNames.get(i % colorNames.size());
-            String initialColor = pickAvailableColor(savedColors[i], fallback, assignedColors, colorNames);
+
+            String initialColor = pickAvailableColor(
+                    savedColors[i],
+                    fallback,
+                    assignedColors,
+                    colorNames
+            );
+
             assignedColors.add(initialColor);
 
-            PlayerRow row = new PlayerRow(i, initialColor, i * (rowHeight + gapY),
-                    rowsContainer.getWidth(), rowHeight);
+            PlayerRow row = new PlayerRow(
+                    i,
+                    initialColor,
+                    i * (rowHeight + gapY),
+                    rowsContainer.getWidth(),
+                    rowHeight
+            );
 
             if (savedPlayerIds[i] != null) {
-                row.setAuthenticatedPlayer(savedPlayerIds[i], savedUsernames[i], savedNames[i]);
-            } else if (savedNames[i] != null && !savedNames[i].isEmpty()) {
+                row.setAuthenticatedPlayer(
+                        savedPlayerIds[i],
+                        savedUsernames[i],
+                        savedNames[i]
+                );
+            } else if (savedNames[i] != null
+                    && !savedNames[i].isEmpty()) {
+
                 row.nameField.setText(savedNames[i]);
             }
 
@@ -225,6 +430,7 @@ public class GameSetupView {
         }
 
         refreshColorButtons();
+
         rowsContainer.revalidate();
         rowsContainer.repaint();
         setupPanel.repaint();
@@ -239,19 +445,26 @@ public class GameSetupView {
         if (preferred != null && !assigned.contains(preferred)) {
             return preferred;
         }
+
         if (fallback != null && !assigned.contains(fallback)) {
             return fallback;
         }
+
         for (String c : allColors) {
             if (!assigned.contains(c)) {
                 return c;
             }
         }
+
         return allColors.get(0);
     }
 
-    private void handleColorPicked(PlayerRow picker, String colorName) {
+    private void handleColorPicked(
+            PlayerRow picker,
+            String colorName
+    ) {
         String previousColor = picker.selectedColor;
+
         if (colorName.equals(previousColor)) {
             return;
         }
@@ -259,11 +472,14 @@ public class GameSetupView {
         errorMessage = "";
 
         for (PlayerRow other : rows) {
-            if (other != picker && colorName.equals(other.selectedColor)) {
+            if (other != picker
+                    && colorName.equals(other.selectedColor)) {
+
                 other.selectedColor = previousColor;
                 break;
             }
         }
+
         picker.selectedColor = colorName;
 
         refreshColorButtons();
@@ -272,19 +488,32 @@ public class GameSetupView {
 
     private void refreshColorButtons() {
         for (PlayerRow row : rows) {
-            for (Map.Entry<String, ColorSwatchButton> entry : row.colorButtons.entrySet()) {
+            for (Map.Entry<String, ColorSwatchButton> entry
+                    : row.colorButtons.entrySet()) {
+
                 String colorName = entry.getKey();
                 ColorSwatchButton button = entry.getValue();
+
                 button.setEnabled(true);
-                button.setSelected(colorName.equals(row.selectedColor));
+
+                button.setSelected(
+                        colorName.equals(row.selectedColor)
+                );
+
                 button.repaint();
             }
         }
     }
 
     private void handleStartClicked() {
+        if (slotAuthPanel != null && slotAuthPanel.isVisible()) {
+            return;
+        }
+
         List<PlayerSetupData> players = new ArrayList<>();
+
         Set<String> usedColors = new HashSet<>();
+        Set<Integer> usedPlayerIds = new HashSet<>();
 
         for (PlayerRow row : rows) {
             if (!usedColors.add(row.selectedColor)) {
@@ -292,24 +521,43 @@ public class GameSetupView {
                 return;
             }
 
-            String name;
-            if (row.playerId != null && row.accountDisplayName != null && !row.accountDisplayName.isBlank()) {
-                name = row.accountDisplayName;
-            } else {
-                String typedName = row.nameField.getText();
-                name = typedName.isEmpty() ? "p" + (row.index + 1) : typedName;
+            if (row.playerId != null
+                    && !usedPlayerIds.add(row.playerId)) {
+
+                showError("duplicate player account!");
+                return;
             }
 
-            players.add(new PlayerSetupData(
-                    row.index + 1,
-                    row.playerId,
-                    row.accountUsername,
-                    name,
-                    row.selectedColor,
-                    Theme.PLAYER_COLORS.get(row.selectedColor)));
+            String name;
+
+            if (row.playerId != null
+                    && row.accountDisplayName != null
+                    && !row.accountDisplayName.isBlank()) {
+
+                name = row.accountDisplayName;
+
+            } else {
+                String typedName = row.nameField.getText();
+
+                name = typedName.isEmpty()
+                        ? "p" + (row.index + 1)
+                        : typedName;
+            }
+
+            players.add(
+                    new PlayerSetupData(
+                            row.index + 1,
+                            row.playerId,
+                            row.accountUsername,
+                            name,
+                            row.selectedColor,
+                            Theme.PLAYER_COLORS.get(row.selectedColor)
+                    )
+            );
         }
 
         errorMessage = "";
+
         frame.dispose();
 
         if (startListener != null) {
@@ -318,83 +566,210 @@ public class GameSetupView {
     }
 
     private class PlayerRow {
+
         private static final int SLOT_LABEL_X = 24;
         private static final int SLOT_LABEL_W = 95;
-        private static final int NAME_FIELD_X = 135;
-        private static final int NAME_FIELD_W = 480;
+
+        private static final int NAME_FIELD_X = 125;
+        private static final int NAME_FIELD_W = 360;
+
+        private static final int AUTH_BUTTON_X = 500;
+        private static final int AUTH_BUTTON_W = 145;
+
         private static final int COLORS_START_X = 665;
         private static final int COLOR_GAP = 20;
 
         final int index;
         final JPanel panel;
         final PixelTextField nameField;
-        final Map<String, ColorSwatchButton> colorButtons = new LinkedHashMap<>();
+        final HandButton authButton;
+
+        final Map<String, ColorSwatchButton> colorButtons =
+                new LinkedHashMap<>();
+
         String selectedColor;
         Integer playerId;
         String accountUsername;
         String accountDisplayName;
 
-        PlayerRow(int index, String initialColor, int y, int width, int height) {
+        PlayerRow(
+                int index,
+                String initialColor,
+                int y,
+                int width,
+                int height
+        ) {
             this.index = index;
             this.selectedColor = initialColor;
 
             panel = new JPanel(null);
+
             panel.setBounds(0, y, width, height);
             panel.setBackground(new Color(12, 34, 62));
-            panel.setBorder(BorderFactory.createLineBorder(new Color(65, 95, 135), 3));
+
+            panel.setBorder(
+                    BorderFactory.createLineBorder(
+                            new Color(65, 95, 135),
+                            3
+                    )
+            );
 
             addSlotLabel(height);
 
             int fieldH = Math.min(64, height - 24);
+
             nameField = new PixelTextField(MAX_NAME_LENGTH);
-            nameField.setBounds(NAME_FIELD_X, (height - fieldH) / 2, NAME_FIELD_W, fieldH);
+
+            nameField.setBounds(
+                    NAME_FIELD_X,
+                    (height - fieldH) / 2,
+                    NAME_FIELD_W,
+                    fieldH
+            );
+
             panel.add(nameField);
+
+            int buttonH = Math.min(54, height - 24);
+
+            authButton = new HandButton(
+                    "sign in",
+                    AUTH_BUTTON_X,
+                    (height - buttonH) / 2,
+                    AUTH_BUTTON_W,
+                    buttonH,
+                    1,
+                    new Color(65, 95, 135),
+                    new Color(220, 235, 255),
+                    new Color(20, 28, 44)
+            );
+
+            authButton.addActionListener(
+                    e -> handleAuthButton(this)
+            );
+
+            panel.add(authButton);
+
+            refreshAuthButton();
 
             addColorButtons(initialColor, height);
         }
 
-        void setAuthenticatedPlayer(Integer id, String username, String displayName) {
+        void setAuthenticatedPlayer(
+                Integer id,
+                String username,
+                String displayName
+        ) {
             this.playerId = id;
             this.accountUsername = username;
             this.accountDisplayName = displayName;
-            this.nameField.setText(displayName);
-            this.nameField.setEditable(false);
+
+            nameField.setText(displayName);
+            nameField.setEditable(false);
+
+            refreshAuthButton();
+        }
+
+        void clearAuthenticatedPlayer() {
+            playerId = null;
+            accountUsername = null;
+            accountDisplayName = null;
+
+            nameField.setText("");
+            nameField.setEditable(true);
+
+            refreshAuthButton();
+        }
+
+        private void refreshAuthButton() {
+            boolean isHost = index == 0 && hostLoggedIn;
+
+            if (isHost) {
+                authButton.setLabel("host");
+                authButton.setEnabled(false);
+                nameField.setEditable(false);
+
+            } else if (playerId != null) {
+                authButton.setLabel("sign out");
+                authButton.setEnabled(true);
+
+            } else {
+                authButton.setLabel("sign in");
+                authButton.setEnabled(true);
+            }
         }
 
         private void addSlotLabel(int height) {
             String text = "p" + (index + 1);
+
             JLabel label = new JLabel() {
+
                 @Override
                 protected void paintComponent(Graphics g) {
                     Graphics2D g2d = (Graphics2D) g.create();
-                    PixelFont.getInstance().draw(g2d, text, 4, getHeight() / 2, 40, new Color(220, 235, 255));
+
+                    PixelFont.getInstance().draw(
+                            g2d,
+                            text,
+                            4,
+                            getHeight() / 2,
+                            40,
+                            new Color(220, 235, 255)
+                    );
+
                     g2d.dispose();
                 }
             };
-            label.setBounds(SLOT_LABEL_X, 8, SLOT_LABEL_W, height - 16);
+
+            label.setBounds(
+                    SLOT_LABEL_X,
+                    8,
+                    SLOT_LABEL_W,
+                    height - 16
+            );
+
             panel.add(label);
         }
 
-        private void addColorButtons(String initialColor, int height) {
+        private void addColorButtons(
+                String initialColor,
+                int height
+        ) {
             int size = Math.min(54, height - 28);
             int x = COLORS_START_X;
 
-            for (Map.Entry<String, Color> entry : Theme.PLAYER_COLORS.entrySet()) {
+            for (Map.Entry<String, Color> entry
+                    : Theme.PLAYER_COLORS.entrySet()) {
+
                 String colorName = entry.getKey();
 
-                ColorSwatchButton button = new ColorSwatchButton(
-                        colorName, entry.getValue(), x, (height - size) / 2, size);
-                button.setSelected(colorName.equals(initialColor));
-                button.addActionListener(e -> handleColorPicked(this, colorName));
+                ColorSwatchButton button =
+                        new ColorSwatchButton(
+                                colorName,
+                                entry.getValue(),
+                                x,
+                                (height - size) / 2,
+                                size
+                        );
+
+                button.setSelected(
+                        colorName.equals(initialColor)
+                );
+
+                button.addActionListener(
+                        e -> handleColorPicked(this, colorName)
+                );
 
                 colorButtons.put(colorName, button);
                 panel.add(button);
+
                 x += size + COLOR_GAP;
             }
         }
     }
 
     public static void main(String[] args) {
-        SwingUtilities.invokeLater(() -> new GameSetupView(null, null).displayWindow());
+        SwingUtilities.invokeLater(
+                () -> new GameSetupView(null, null).displayWindow()
+        );
     }
 }

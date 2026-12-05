@@ -200,7 +200,7 @@ public class MenuView {
      * Re-reads the session: updates the welcome text, the profile name and
      * shows/hides the account buttons.
      */
-    private void refreshSession() {
+    public void refreshSession() {
         boolean loggedIn = SessionManager.isLoggedIn();
 
         profileButton.setVisible(loggedIn);
@@ -228,11 +228,12 @@ public class MenuView {
 
     private void onProfilePressed() {
         Player user = SessionManager.getCurrentUser();
-        if (user == null)
+
+        if (user == null) {
             return;
-        // placeholder: replace with your own ProfileView when you have one
-        JOptionPane.showMessageDialog(mainFrame, "Signed in as " + user.getName(),
-                "Profile", JOptionPane.INFORMATION_MESSAGE);
+        }
+
+        new UserProfileView(this, user).displayWindow();
     }
 
     private void onLogoutPressed() {
