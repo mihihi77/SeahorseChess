@@ -70,20 +70,42 @@ public class GameController {
 
         try {
             for (Player player : game.getPlayers()) {
-                Player existing = playerDAO.findByUsername(player.getUsername());
-                if (existing == null) {
-                    playerDAO.addPlayer(player.getUsername(), player.getName());
-                    existing = playerDAO.findByUsername(player.getUsername());
+                // Keep verified playerId for the logged-in host (and any signed-in friends)
+                if (player.getPlayerId() > 0) {
+                    continue;
                 }
+
+                // Create/reuse an unauthenticated guest row without colliding with registered accounts
+                String rawName = (player.getName() != null && !player.getName().isBlank())
+                        ? player.getName().trim()
+                        : "p" + player.getTurnOrder();
+                String slug = rawName.toLowerCase().replaceAll("[^a-z0-9]", "");
+                if (slug.isEmpty()) {
+                    slug = "p" + player.getTurnOrder();
+                }
+                if (slug.length() > 9) {
+                    slug = slug.substring(0, 9);
+                }
+                String guestUsername = "guest" + player.getTurnOrder() + "_" + slug;
+
+                Player existing = playerDAO.findByUsername(guestUsername);
+                if (existing == null) {
+                    playerDAO.addPlayer(guestUsername, rawName);
+                    existing = playerDAO.findByUsername(guestUsername);
+                } else if (!rawName.equals(existing.getName())) {
+                    playerDAO.updatePlayer(existing.getPlayerId(), rawName);
+                }
+
                 if (existing != null) {
                     player.setPlayerId(existing.getPlayerId());
+                    player.setUsername(guestUsername);
                 }
             }
 
             int gameId = gameDAO.createGame(game.getPlayers());
             game.setGameId(gameId);
             System.out.println("[DB] Game created: game_id=" + gameId);
-        } catch (SQLException e) {
+        } catch (Exception e) {
             System.err.println("DB init failed (running offline): " + e.getMessage());
         }
     }
@@ -225,7 +247,7 @@ public class GameController {
         try {
             gameDAO.completeGame(game.getGameId(), game.getPlayers());
             System.out.println("[DB] Game completed and ranks saved: game_id=" + game.getGameId());
-        } catch (SQLException e) {
+        } catch (Exception e) {
             System.err.println("Failed to save completed game: " + e.getMessage());
         }
     }

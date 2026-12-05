@@ -25,6 +25,7 @@ public class PixelTextField extends JPanel {
 
     private boolean focused = false;
     private boolean showCursor = true;
+    private boolean editable = true;
 
     public PixelTextField(int maxLength) {
         this.maxLength = maxLength;
@@ -42,7 +43,10 @@ public class PixelTextField extends JPanel {
         addMouseListener(new MouseAdapter() {
             @Override
             public void mousePressed(MouseEvent e) {
-                requestFocusInWindow();
+                // Locked fields cannot be edited (e.g.: host name)
+                if (editable) {
+                    requestFocusInWindow();
+                }
             }
         });
 
@@ -65,7 +69,10 @@ public class PixelTextField extends JPanel {
         addKeyListener(new KeyAdapter() {
             @Override
             public void keyTyped(KeyEvent e) {
-                handleTyped(Character.toLowerCase(e.getKeyChar()));
+                // Locked fields cannot be edited
+                if (editable) {
+                    handleTyped(Character.toLowerCase(e.getKeyChar()));
+                }
             }
         });
     }
@@ -97,6 +104,30 @@ public class PixelTextField extends JPanel {
 
     private static boolean isAllowed(char c) {
         return c == ' ' || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+    }
+
+    public void setText(String value) {
+        this.text.setLength(0);
+        if (value != null) {
+            for (int i = 0; i < value.length() && this.text.length() < maxLength; i++) {
+                char c = Character.toLowerCase(value.charAt(i));
+                if (isAllowed(c)) {
+                    this.text.append(c);
+                }
+            }
+        }
+        repaint();
+    }
+
+    public void setEditable(boolean editable) {
+        this.editable = editable;
+        setFocusable(editable);
+        if (!editable) {
+            focused = false;
+            showCursor = false;
+        }
+        setBackground(editable ? FIELD_BG : new Color(16, 44, 56));
+        repaint();
     }
 
     @Override

@@ -270,10 +270,17 @@ public class MenuView {
         new GameSetupView(this, setupDataList -> {
             List<Player> domainPlayers = new ArrayList<>();
             for (GameSetupView.PlayerSetupData data : setupDataList) {
-                domainPlayers.add(new Player(
+                Player domainPlayer = new Player(
                         data.slotIndex,
                         data.name,
-                        PlayerColor.fromString(data.colorName)));
+                        PlayerColor.fromString(data.colorName));
+                if (data.playerId != null && data.playerId > 0) {
+                    domainPlayer.setPlayerId(data.playerId);
+                }
+                if (data.username != null && !data.username.isBlank()) {
+                    domainPlayer.setUsername(data.username);
+                }
+                domainPlayers.add(domainPlayer);
             }
 
             GameView gameView = new GameView(setupDataList);
