@@ -69,13 +69,16 @@ public class GameController {
         if (playerDAO == null || gameDAO == null) return;
 
         try {
+            java.util.Set<Integer> usedPlayerIds = new java.util.HashSet<>();
+
             for (Player player : game.getPlayers()) {
-                // Keep verified playerId for the logged-in host (and any signed-in friends)
-                if (player.getPlayerId() > 0) {
+                // 1. Authenticated player (Host in Slot 1 or signed-in friend in Slots 2..4)
+                if (player.getPlayerId() > 0 && usedPlayerIds.add(player.getPlayerId())) {
                     continue;
                 }
 
-                // Create/reuse an unauthenticated guest row without colliding with registered accounts
+                // 2. Unauthenticated guest slot (or fallback if duplicate ID slipped through)
+                player.setPlayerId(0);
                 String rawName = (player.getName() != null && !player.getName().isBlank())
                         ? player.getName().trim()
                         : "p" + player.getTurnOrder();
@@ -99,6 +102,7 @@ public class GameController {
                 if (existing != null) {
                     player.setPlayerId(existing.getPlayerId());
                     player.setUsername(guestUsername);
+                    usedPlayerIds.add(existing.getPlayerId());
                 }
             }
 
