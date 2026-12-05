@@ -293,7 +293,8 @@ public class GameDAO {
                 + "WHERE g.status = 'COMPLETED' ";
 
         if (playerId != null) {
-            sql += "AND gp.player_id = ? ";
+            sql += "AND g.game_id IN (SELECT game_id FROM GAME_PLAYER "
+                    + "WHERE player_id = ?) ";
         }
 
         sql += "ORDER BY g.finished_at DESC, "
@@ -342,6 +343,7 @@ public class GameDAO {
                 + "ON p.player_id = gp.player_id "
                 + "JOIN GAME g ON gp.game_id = g.game_id "
                 + "WHERE g.status = 'COMPLETED' "
+                + "AND p.password_hash IS NOT NULL "
                 + "GROUP BY p.player_id, p.username "
                 + "ORDER BY wins DESC, "
                 + "SUM(CASE WHEN gp.final_rank = 1 "
@@ -366,6 +368,38 @@ public class GameDAO {
         }
 
         return entries;
+    }
+
+    public LeaderboardEntry getPlayerStats(int playerId)
+            throws SQLException {
+
+        String sql = "SELECT p.player_id, p.username, "
+                + "SUM(CASE WHEN g.game_id IS NOT NULL "
+                + "AND gp.final_rank = 1 THEN 1 ELSE 0 END) AS wins, "
+                + "COUNT(g.game_id) AS matches_played "
+                + "FROM PLAYER p "
+                + "LEFT JOIN GAME_PLAYER gp ON p.player_id = gp.player_id "
+                + "LEFT JOIN GAME g ON gp.game_id = g.game_id "
+                + "AND g.status = 'COMPLETED' "
+                + "WHERE p.player_id = ? "
+                + "GROUP BY p.player_id, p.username";
+
+        try (Connection conn = DatabaseConnection.getConnection();
+             PreparedStatement stmt = conn.prepareStatement(sql)) {
+
+            stmt.setInt(1, playerId);
+
+            try (ResultSet rs = stmt.executeQuery()) {
+                if (rs.next()) {
+                    return new LeaderboardEntry(
+                            rs.getInt("player_id"),
+                            rs.getString("username"),
+                            rs.getInt("wins"),
+                            rs.getInt("matches_played"));
+                }
+            }
+        }
+        return null; // Unknown player ID, not a player with zero matches.
     }
 
 }
