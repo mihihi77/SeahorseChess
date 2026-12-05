@@ -9,6 +9,7 @@ import java.sql.ResultSet;
 import java.sql.SQLException;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 
 public class PlayerDAO {
 
@@ -133,6 +134,8 @@ public class PlayerDAO {
                     "Invalid registration data.");
         }
 
+        username = username.trim().toLowerCase(Locale.ROOT);
+
         String sql = "INSERT INTO PLAYER "
                 + "(username, display_name, password_hash) "
                 + "VALUES (?, ?, ?)";
@@ -181,6 +184,8 @@ public class PlayerDAO {
 
             return null;
         }
+
+        username = username.trim().toLowerCase(Locale.ROOT);
 
         String sql = "SELECT player_id, username, display_name "
                 + "FROM PLAYER "

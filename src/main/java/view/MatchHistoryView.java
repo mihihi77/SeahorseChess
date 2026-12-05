@@ -12,7 +12,6 @@ import javax.swing.*;
 import javax.swing.border.EmptyBorder;
 import javax.swing.table.DefaultTableModel;
 import java.awt.*;
-import java.awt.BorderLayout;
 import java.sql.SQLException;
 import java.sql.Timestamp;
 import java.text.SimpleDateFormat;
@@ -23,17 +22,20 @@ import java.util.List;
 
 /**
  * Match history with two tables:
- *   top    - the games (everyone's games for a guest, only the logged-in player's games otherwise)
- *   bottom - the GAME_MOVE rows of the game selected in the top table
+ * top - the games (everyone's games for a guest, only the logged-in player's
+ * games otherwise)
+ * bottom - the GAME_MOVE rows of the game selected in the top table
  * Opened from the HISTORY button of the MenuView.
  */
 public class MatchHistoryView {
 
-    private static final String[] GAME_COLUMNS = {"Game", "Time", "Result"};
-    private static final String[] MOVE_COLUMNS = {"#", "Player", "Dice", "Piece", "From", "To", "Capture", "Time"};
+    private static final String[] GAME_COLUMNS = { "Game", "Time", "Result" };
+    private static final String[] MOVE_COLUMNS = { "#", "Player", "Dice", "Piece", "From", "To", "Capture", "Time" };
+
+    private Player targetUser;
 
     public MatchHistoryView(Player loggedInUser) {
-
+        this.targetUser = loggedInUser;
     }
 
     /** One line of the top table. */
@@ -96,7 +98,8 @@ public class MatchHistoryView {
         gameTable.getColumnModel().getColumn(2).setPreferredWidth(620);
         gameTable.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
         gameTable.getSelectionModel().addListSelectionListener(e -> {
-            if (!e.getValueIsAdjusting()) onGameSelected();
+            if (!e.getValueIsAdjusting())
+                onGameSelected();
         });
 
         gamesInfo = UiKit.label(" ", 16, UiKit.TEXT);
@@ -109,7 +112,8 @@ public class MatchHistoryView {
         moveModel = UiKit.readOnlyModel(MOVE_COLUMNS);
         moveTable = new JTable(moveModel);
         UiKit.styleTable(moveTable);
-        for (int c : new int[]{0, 2, 3}) UiKit.center(moveTable, c);
+        for (int c : new int[] { 0, 2, 3 })
+            UiKit.center(moveTable, c);
         moveTable.getColumnModel().getColumn(0).setPreferredWidth(50);
         moveTable.getColumnModel().getColumn(1).setPreferredWidth(170);
         moveTable.getColumnModel().getColumn(7).setPreferredWidth(150);
@@ -133,7 +137,8 @@ public class MatchHistoryView {
                 new Color(150, 20, 38), new Color(252, 129, 129, 200), new Color(110, 12, 28), 36);
         close.setPreferredSize(new Dimension(150, 52));
         close.addActionListener(e -> {
-            if (frame != null) frame.dispose();
+            if (frame != null)
+                frame.dispose();
         });
         JPanel footer = new JPanel(new FlowLayout(FlowLayout.RIGHT, 0, 0));
         footer.setOpaque(false);
@@ -145,7 +150,10 @@ public class MatchHistoryView {
     // ---------------------------------------------------------------- games
 
     private void reloadGames() {
-        final Player user = SessionManager.getCurrentUser();
+        final Player user = (targetUser != null)
+                ? targetUser
+                : SessionManager.getCurrentUser();
+                
         gamesInfo.setForeground(UiKit.TEXT);
         gamesInfo.setText(user == null ? "All games (not logged in)" : "History of " + user.getName());
 
@@ -168,9 +176,12 @@ public class MatchHistoryView {
     }
 
     /**
-     * DAO call #1: guest -> every game, logged in -> only the games this player took part in.
-     * Only getMatchHistory() is needed: the filtering by player is done here, so it works
-     * whatever the by-player method in GameDAO is called (or even if it does not exist).
+     * DAO call #1: guest -> every game, logged in -> only the games this player
+     * took part in.
+     * Only getMatchHistory() is needed: the filtering by player is done here, so it
+     * works
+     * whatever the by-player method in GameDAO is called (or even if it does not
+     * exist).
      */
     private List<?> loadGames(Player user) throws Exception {
         List<?> all = gameDAO.getMatchHistory();
@@ -184,16 +195,18 @@ public class MatchHistoryView {
             if (o instanceof MatchResult) {
                 hasPlayerRows = true;
                 MatchResult r = (MatchResult) o;
-                if (r.getPlayerId() == user.getPlayerId()) myGames.add(r.getGameId());
+                if (r.getPlayerId() == user.getPlayerId())
+                    myGames.add(r.getGameId());
             }
         }
         if (!hasPlayerRows) {
-            return all;                         // rows are not per player, nothing to filter on
+            return all; // rows are not per player, nothing to filter on
         }
 
         List<Object> mine = new ArrayList<>();
         for (Object o : all) {
-            if (o instanceof MatchResult && myGames.contains(((MatchResult) o).getGameId())) mine.add(o);
+            if (o instanceof MatchResult && myGames.contains(((MatchResult) o).getGameId()))
+                mine.add(o);
         }
         return mine;
     }
@@ -206,16 +219,19 @@ public class MatchHistoryView {
     void showGames(List<GameRow> newRows) {
         rows = newRows;
         gameModel.setRowCount(0);
-        for (GameRow r : rows) gameModel.addRow(new Object[]{r.gameId, r.time, r.summary});
+        for (GameRow r : rows)
+            gameModel.addRow(new Object[] { r.gameId, r.time, r.summary });
         moveModel.setRowCount(0);
         loadedGameId = -1;
         movesInfo.setForeground(UiKit.MUTED);
         movesInfo.setText(rows.isEmpty() ? "No games yet." : "Select a game in the top table to see its moves.");
-        if (!rows.isEmpty()) gameTable.setRowSelectionInterval(0, 0);
+        if (!rows.isEmpty())
+            gameTable.setRowSelectionInterval(0, 0);
     }
 
     /**
-     * Groups the DAO rows by game. A row can be a MatchResult (one player's result in one game)
+     * Groups the DAO rows by game. A row can be a MatchResult (one player's result
+     * in one game)
      * or a GameRecord (one game); anything else is ignored. Newest games first.
      */
     static List<GameRow> buildGames(List<?> daoRows, Map<Integer, String> namesOut) {
@@ -226,7 +242,8 @@ public class MatchHistoryView {
                     MatchResult r = (MatchResult) o;
                     GameRow g = byGame.computeIfAbsent(r.getGameId(), GameRow::new);
                     g.results.add(r);
-                    if (g.time.isEmpty()) g.time = formatTime(r.getFinishedAt());
+                    if (g.time.isEmpty())
+                        g.time = formatTime(r.getFinishedAt());
                     namesOut.put(r.getPlayerId(), nameOf(r));
                 } else if (o instanceof GameRecord) {
                     GameRecord r = (GameRecord) o;
@@ -238,11 +255,13 @@ public class MatchHistoryView {
         }
 
         for (GameRow g : byGame.values()) {
-            if (g.results.isEmpty()) continue;
+            if (g.results.isEmpty())
+                continue;
             g.results.sort(Comparator.comparingInt(r -> r.getFinalRank() <= 0 ? 99 : r.getFinalRank()));
             StringBuilder sb = new StringBuilder();
             for (MatchResult r : g.results) {
-                if (sb.length() > 0) sb.append("   ");
+                if (sb.length() > 0)
+                    sb.append("   ");
                 sb.append(r.getFinalRank() > 0 ? "Rank " + r.getFinalRank() : "Abandoned")
                         .append(": ").append(nameOf(r)).append(" (").append(colorOf(r)).append(")");
             }
@@ -265,7 +284,8 @@ public class MatchHistoryView {
     }
 
     private static String statusText(String status) {
-        if (status == null) return "";
+        if (status == null)
+            return "";
         switch (status.toUpperCase()) {
             case "FINISHED":
                 return "Finished";
@@ -282,9 +302,11 @@ public class MatchHistoryView {
 
     private void onGameSelected() {
         int viewRow = gameTable.getSelectedRow();
-        if (viewRow < 0 || viewRow >= rows.size()) return;
+        if (viewRow < 0 || viewRow >= rows.size())
+            return;
         GameRow game = rows.get(viewRow);
-        if (game.gameId == loadedGameId) return;
+        if (game.gameId == loadedGameId)
+            return;
         loadedGameId = game.gameId;
 
         movesInfo.setForeground(UiKit.MUTED);
@@ -299,11 +321,13 @@ public class MatchHistoryView {
 
             @Override
             protected void done() {
-                if (loadedGameId != game.gameId) return;            // the user already picked another game
+                if (loadedGameId != game.gameId)
+                    return; // the user already picked another game
                 try {
                     List<Object[]> lines = buildMoveRows(get(), playerNames);
                     moveModel.setRowCount(0);
-                    for (Object[] l : lines) moveModel.addRow(l);
+                    for (Object[] l : lines)
+                        moveModel.addRow(l);
                     movesInfo.setForeground(UiKit.TEXT);
                     movesInfo.setText("Moves of game #" + game.gameId + " (" + lines.size() + " moves)");
                 } catch (Exception ex) {
@@ -317,12 +341,14 @@ public class MatchHistoryView {
     /** Row = {#, player, dice, piece, from, to, capture, time}. */
     static List<Object[]> buildMoveRows(List<?> moves, Map<Integer, String> names) {
         List<Object[]> out = new ArrayList<>();
-        if (moves == null) return out;
+        if (moves == null)
+            return out;
         for (Object o : moves) {
-            if (!(o instanceof Move)) continue;
+            if (!(o instanceof Move))
+                continue;
             Move m = (Move) o;
             String who = names.getOrDefault(m.getPlayerId(), "Player " + m.getPlayerId());
-            out.add(new Object[]{
+            out.add(new Object[] {
                     m.getMoveNumber(), who, m.getDiceValue(), m.getPieceNumber(),
                     squareText(m.getFromPosition()), squareText(m.getToPosition()),
                     m.isCapturedOpponent() ? "Yes" : "", formatTime(m.getCreatedAt())
@@ -332,10 +358,14 @@ public class MatchHistoryView {
         return out;
     }
 
-    /** -1 = base, 100..105 = home column, otherwise a square of the 40-square track. */
+    /**
+     * -1 = base, 100..105 = home column, otherwise a square of the 40-square track.
+     */
     static String squareText(int position) {
-        if (position < 0) return "Base";
-        if (position >= 100) return "Home " + (position - 99);
+        if (position < 0)
+            return "Base";
+        if (position >= 100)
+            return "Home " + (position - 99);
         return "Square " + position;
     }
 
