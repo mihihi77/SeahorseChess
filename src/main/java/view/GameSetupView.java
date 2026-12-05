@@ -392,27 +392,19 @@ public class GameSetupView {
                         / playerCount;
 
         for (int i = 0; i < playerCount; i++) {
-            String initialColor;
+            String fallback = (playerCount == 2)
+                    ? (i == 0 ? "RED" : "YELLOW")
+                    : colorNames.get(i % colorNames.size());
 
-            if (playerCount == 2) {
-                if (i == 0) {
-                    initialColor = savedColors[0] != null
-                            && Theme.PLAYER_COLORS.containsKey(savedColors[0])
-                            ? savedColors[0]
-                            : "RED";
-                } else {
-                    initialColor = getOppositeColor(rows.get(0).selectedColor);
-                }
-            } else {
-                initialColor = pickAvailableColor(
-                        savedColors[i],
-                        colorNames.get(i % colorNames.size()),
-                        assignedColors,
-                        colorNames
-                );
-            }
+            String initialColor = pickAvailableColor(
+                    savedColors[i],
+                    fallback,
+                    assignedColors,
+                    colorNames
+            );
 
             assignedColors.add(initialColor);
+            savedColors[i] = initialColor;
 
             PlayerRow row = new PlayerRow(
                     i,
@@ -451,7 +443,9 @@ public class GameSetupView {
             Set<String> assigned,
             List<String> allColors
     ) {
-        if (preferred != null && !assigned.contains(preferred)) {
+        if (preferred != null
+                && Theme.PLAYER_COLORS.containsKey(preferred)
+                && !assigned.contains(preferred)) {
             return preferred;
         }
 
@@ -466,16 +460,6 @@ public class GameSetupView {
         }
 
         return allColors.get(0);
-    }
-
-    private String getOppositeColor(String colorName) {
-        return switch (colorName) {
-            case "RED" -> "YELLOW";
-            case "YELLOW" -> "RED";
-            case "GREEN" -> "BLUE";
-            case "BLUE" -> "GREEN";
-            default -> throw new IllegalArgumentException("Unknown color: " + colorName);
-        };
     }
 
     private void handleColorPicked(
@@ -494,23 +478,16 @@ public class GameSetupView {
 
         errorMessage = "";
 
-        if (playerCount == 2) {
-            PlayerRow other = rows.get(1 - picker.index);
+        for (PlayerRow other : rows) {
+            if (other != picker
+                    && colorName.equals(other.selectedColor)) {
 
-            picker.selectedColor = colorName;
-            other.selectedColor = getOppositeColor(colorName);
-        } else {
-            for (PlayerRow other : rows) {
-                if (other != picker
-                        && colorName.equals(other.selectedColor)) {
-
-                    other.selectedColor = previousColor;
-                    break;
-                }
+                other.selectedColor = previousColor;
+                break;
             }
-
-            picker.selectedColor = colorName;
         }
+
+        picker.selectedColor = colorName;
 
         for (PlayerRow row : rows) {
             savedColors[row.index] = row.selectedColor;
