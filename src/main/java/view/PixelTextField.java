@@ -24,6 +24,10 @@ public class PixelTextField extends JPanel {
 
     private final StringBuilder text = new StringBuilder();
     private final int maxLength;
+    private final boolean authMode;
+    private final boolean masked;
+    private Runnable onEnter = () -> {};
+    private java.util.function.IntConsumer onTab = dir -> {};
     private final Timer blinkTimer;
 
     private Color fillColor = FIELD_BG;
@@ -33,7 +37,18 @@ public class PixelTextField extends JPanel {
     private boolean editable = true;
 
     public PixelTextField(int maxLength) {
+        this(false, maxLength, false);
+    }
+
+    public PixelTextField(boolean masked, int maxLength) {
+        this(masked, maxLength, true);
+    }
+
+    private PixelTextField(boolean masked, int maxLength, boolean authMode) {
+        this.masked = masked;
+        this.authMode = authMode;
         this.maxLength = maxLength;
+        setFocusTraversalKeysEnabled(!authMode);
         setPreferredSize(new Dimension(DEFAULT_W, DEFAULT_H));
         setOpaque(false); // we paint our own rounded background
         setFocusable(true);
@@ -73,10 +88,19 @@ public class PixelTextField extends JPanel {
 
         addKeyListener(new KeyAdapter() {
             @Override
+            public void keyPressed(KeyEvent e) {
+                if (authMode && editable && e.getKeyCode() == KeyEvent.VK_TAB) {
+                    onTab.accept(e.isShiftDown() ? -1 : 1);
+                    e.consume();
+                }
+            }
+
+            @Override
             public void keyTyped(KeyEvent e) {
                 // Locked fields cannot be edited
                 if (editable) {
-                    handleTyped(Character.toLowerCase(e.getKeyChar()));
+                    handleTyped(masked ? e.getKeyChar() : Character.toLowerCase(e.getKeyChar()));
+                    if (authMode) e.consume();
                 }
             }
         });
@@ -95,27 +119,37 @@ public class PixelTextField extends JPanel {
     }
 
     public String getText() {
-        return text.toString().trim();
+        return authMode ? text.toString() : text.toString().trim();
     }
 
+    public void setOnEnter(Runnable r) { onEnter = r; }
+
+    public void setOnTab(java.util.function.IntConsumer c) { onTab = c; }
+
     private void handleTyped(char c) {
+        if (authMode && (c == '\n' || c == '\r')) {
+            onEnter.run();
+            return;
+        }
         if (c == '\b' || c == 127) {
             if (text.length() > 0) text.deleteCharAt(text.length() - 1);
         } else if (text.length() < maxLength && isAllowed(c)) {
             text.append(c);
         }
+        showCursor = true;
         repaint();
     }
 
-    private static boolean isAllowed(char c) {
-        return c == ' ' || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
+    private boolean isAllowed(char c) {
+        if (masked) return c >= 33 && c <= 126;
+        return (!authMode && c == ' ') || (c >= 'a' && c <= 'z') || (c >= '0' && c <= '9');
     }
 
     public void setText(String value) {
         this.text.setLength(0);
         if (value != null) {
             for (int i = 0; i < value.length() && this.text.length() < maxLength; i++) {
-                char c = Character.toLowerCase(value.charAt(i));
+                char c = masked ? value.charAt(i) : Character.toLowerCase(value.charAt(i));
                 if (isAllowed(c)) {
                     this.text.append(c);
                 }
@@ -148,6 +182,12 @@ public class PixelTextField extends JPanel {
         int w = getWidth();
         int h = getHeight();
 
+        if (authMode) {
+            paintAuthField(g2d, w, h);
+            g2d.dispose();
+            return;
+        }
+
         // rounded border
         fillPixelRounded(g2d, 0, 0, w, h, U, focused ? Theme.ACCENT : BORDER_IDLE);
 
@@ -175,6 +215,36 @@ public class PixelTextField extends JPanel {
         }
 
         g2d.dispose();
+    }
+
+    private void paintAuthField(Graphics2D g2d, int w, int h) {
+        int padding = 14;
+        Color ink = new Color(24, 26, 36);
+        g2d.setColor(focused ? Theme.ACCENT : new Color(70, 80, 105));
+        g2d.fillRect(0, 0, w, h);
+        g2d.setColor(Color.WHITE);
+        g2d.fillRect(4, 4, w - 8, h - 8);
+
+        PixelFont font = PixelFont.getInstance();
+        int textY = (h - 32) / 2 + 4;
+        int cursorX;
+        if (masked) {
+            int sq = 12, gap = 8, x = padding;
+            g2d.setColor(ink);
+            for (int i = 0; i < text.length(); i++) {
+                g2d.fillRect(x, (h - sq) / 2, sq, sq);
+                x += sq + gap;
+            }
+            cursorX = x;
+        } else {
+            font.drawText(g2d, text.toString(), padding, textY, 1, -14, 14, ink);
+            cursorX = padding + font.getTextWidth(text.toString(), 1, -14, 14) + 4;
+            if (text.length() == 0) cursorX = padding;
+        }
+        if (focused && showCursor) {
+            g2d.setColor(ink);
+            g2d.fillRect(cursorX, (h - 28) / 2, 4, 28);
+        }
     }
 
     /** Pixel-style rounded rectangle (2 steps per corner). */

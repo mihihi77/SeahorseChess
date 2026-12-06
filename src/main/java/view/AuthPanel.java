@@ -43,14 +43,14 @@ public class AuthPanel extends JPanel {
     private final HandButton tabLogin;
     private final HandButton tabRegister;
 
-    private final HandField userField =
-            new HandField(false, USERNAME_MAX);
+    private final PixelTextField userField =
+            new PixelTextField(false, USERNAME_MAX);
 
-    private final HandField passField =
-            new HandField(true, PASSWORD_MAX);
+    private final PixelTextField passField =
+            new PixelTextField(true, PASSWORD_MAX);
 
-    private final HandField pass2Field =
-            new HandField(true, PASSWORD_MAX);
+    private final PixelTextField pass2Field =
+            new PixelTextField(true, PASSWORD_MAX);
 
     private final HandButton mainButton;
     private final HandButton guestButton;
@@ -166,11 +166,11 @@ public class AuthPanel extends JPanel {
             }
         });
 
-        List<HandField> order = new ArrayList<>(
+        List<PixelTextField> order = new ArrayList<>(
                 List.of(userField, passField, pass2Field)
         );
 
-        for (HandField f : order) {
+        for (PixelTextField f : order) {
             f.setOnEnter(this::submit);
             f.setOnTab(dir -> moveFocus(order, f, dir));
         }
@@ -330,13 +330,13 @@ public class AuthPanel extends JPanel {
     }
 
     private void moveFocus(
-            List<HandField> order,
-            HandField from,
+            List<PixelTextField> order,
+            PixelTextField from,
             int dir
     ) {
-        List<HandField> visible = new ArrayList<>();
+        List<PixelTextField> visible = new ArrayList<>();
 
-        for (HandField f : order) {
+        for (PixelTextField f : order) {
             if (f.isVisible()) {
                 visible.add(f);
             }
