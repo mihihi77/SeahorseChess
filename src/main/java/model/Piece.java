@@ -1,6 +1,7 @@
 package model;
 
 public class Piece extends GameEntity {
+    // Enum: limits a piece to three named states.
     public enum State {
         IN_BASE,
         ON_BOARD,
@@ -22,6 +23,7 @@ public class Piece extends GameEntity {
         resetToBase();
     }
 
+    // Encapsulation: deployment updates state, position and steps together.
     public void deploy(int startSquare) {
         this.state = State.ON_BOARD;
         this.position = startSquare;

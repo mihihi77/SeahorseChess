@@ -24,6 +24,7 @@ public class MoveDAO {
                 + "captured_opponent, action_type) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
+        // JDBC: bind SQL parameters and close the statement and connection automatically.
         try (
                 Connection conn = DatabaseConnection.getConnection();
                 PreparedStatement stmt = conn.prepareStatement(sql, new String[] { "MOVE_ID" })) {
@@ -51,6 +52,7 @@ public class MoveDAO {
 
             stmt.executeUpdate();
 
+            // Generated key: read the new move ID assigned by Oracle.
             try (ResultSet rs = stmt.getGeneratedKeys()) {
 
                 if (rs.next()) {
@@ -80,6 +82,7 @@ public class MoveDAO {
             stmt.setInt(1, gameId);
 
             try (ResultSet rs = stmt.executeQuery()) {
+                // ResultSet: map each row to a Move object.
                 while (rs.next()) {
                     Timestamp ts = rs.getTimestamp("created_at");
                     LocalDateTime createdAt = (ts != null) ? ts.toLocalDateTime() : null;

@@ -18,6 +18,7 @@ import java.util.stream.Collectors;
 
 public class GameController {
 
+    // Enum: tracks which action can happen next.
     public enum TurnPhase {
         WAITING_FOR_ROLL,
         WAITING_FOR_MOVE,
@@ -31,6 +32,7 @@ public class GameController {
     private final MoveDAO moveDAO;
     private TurnPhase phase;
 
+    // Constructor overloading: tests can create a controller without DAOs.
     /** Used by unit tests (no database required). */
     public GameController(List<Player> players, GameView view) {
         this(players, view, null, null, null);
@@ -117,6 +119,7 @@ public class GameController {
 
         int rolled = game.rollDie();
         Player current = game.getCurrentPlayer();
+        // Delegation: GameRules checks legality; the controller advances the turn.
         List<Piece> validPieces = game.getRules().getValidPieces(current, rolled, game.getPlayers());
 
         if (view != null) {
@@ -216,6 +219,7 @@ public class GameController {
             phase = TurnPhase.GAME_OVER;
             saveCompletedGame();
             if (view != null) {
+                // Method reference: sort players by their finishing rank.
                 List<Player> ranked = game.getPlayers().stream()
                         .sorted(Comparator.comparingInt(Player::getFinishingRank))
                         .collect(Collectors.toList());

@@ -314,6 +314,7 @@ public class MenuView {
     }
 
     public static void main(String[] args) {
+        // Swing: open the menu on the event dispatch thread.
         SwingUtilities.invokeLater(() -> new MenuView().displayWindow());
     }
 }

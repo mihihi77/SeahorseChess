@@ -60,6 +60,7 @@ public class GameRules {
         if (newSteps >= TRACK_LENGTH) {
             targetPos = HOME_POSITION_OFFSET + (newSteps - TRACK_LENGTH);
         } else {
+            // Modulo wraps the position around the main track.
             targetPos = (getStartSquare(piece.getColor()) + newSteps) % TRACK_LENGTH;
         }
 
@@ -119,6 +120,7 @@ public class GameRules {
         return null;
     }
 
+    // Filtering: collect only pieces that can legally move with this roll.
     public List<Piece> getValidPieces(Player player, int diceValue, List<Player> allPlayers) {
         List<Piece> valid = new ArrayList<>();
         for (Piece piece : player.getPieces()) {

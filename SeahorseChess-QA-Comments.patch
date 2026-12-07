@@ -1,0 +1,220 @@
+diff --git a/src/main/java/controller/GameController.java b/src/main/java/controller/GameController.java
+index cb988b7..43a70a3 100644
+--- a/src/main/java/controller/GameController.java
++++ b/src/main/java/controller/GameController.java
+@@ -18,6 +18,7 @@ import java.util.stream.Collectors;
+ 
+ public class GameController {
+ 
++    // Enum: tracks which action can happen next.
+     public enum TurnPhase {
+         WAITING_FOR_ROLL,
+         WAITING_FOR_MOVE,
+@@ -31,6 +32,7 @@ public class GameController {
+     private final MoveDAO moveDAO;
+     private TurnPhase phase;
+ 
++    // Constructor overloading: tests can create a controller without DAOs.
+     /** Used by unit tests (no database required). */
+     public GameController(List<Player> players, GameView view) {
+         this(players, view, null, null, null);
+@@ -117,6 +119,7 @@ public class GameController {
+ 
+         int rolled = game.rollDie();
+         Player current = game.getCurrentPlayer();
++        // Delegation: GameRules checks legality; the controller advances the turn.
+         List<Piece> validPieces = game.getRules().getValidPieces(current, rolled, game.getPlayers());
+ 
+         if (view != null) {
+@@ -216,6 +219,7 @@ public class GameController {
+             phase = TurnPhase.GAME_OVER;
+             saveCompletedGame();
+             if (view != null) {
++                // Method reference: sort players by their finishing rank.
+                 List<Player> ranked = game.getPlayers().stream()
+                         .sorted(Comparator.comparingInt(Player::getFinishingRank))
+                         .collect(Collectors.toList());
+diff --git a/src/main/java/dao/GameDAO.java b/src/main/java/dao/GameDAO.java
+index a19fa09..e002b37 100644
+--- a/src/main/java/dao/GameDAO.java
++++ b/src/main/java/dao/GameDAO.java
+@@ -137,6 +137,7 @@ public class GameDAO {
+         }
+     }
+ 
++    // Transaction: save the completed status and all final ranks together.
+     public void completeGame(int gameId, List<Player> players)
+             throws SQLException {
+ 
+@@ -165,6 +166,7 @@ public class GameDAO {
+                 conn.commit();
+ 
+             } catch (SQLException | RuntimeException e) {
++                // Rollback undoes this transaction if any update fails.
+ 
+                 try {
+                     conn.rollback();
+diff --git a/src/main/java/dao/MoveDAO.java b/src/main/java/dao/MoveDAO.java
+index aaf2daf..f85f45b 100644
+--- a/src/main/java/dao/MoveDAO.java
++++ b/src/main/java/dao/MoveDAO.java
+@@ -24,6 +24,7 @@ public class MoveDAO {
+                 + "captured_opponent, action_type) "
+                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
+ 
++        // JDBC: bind SQL parameters and close the statement and connection automatically.
+         try (
+                 Connection conn = DatabaseConnection.getConnection();
+                 PreparedStatement stmt = conn.prepareStatement(sql, new String[] { "MOVE_ID" })) {
+@@ -51,6 +52,7 @@ public class MoveDAO {
+ 
+             stmt.executeUpdate();
+ 
++            // Generated key: read the new move ID assigned by Oracle.
+             try (ResultSet rs = stmt.getGeneratedKeys()) {
+ 
+                 if (rs.next()) {
+@@ -80,6 +82,7 @@ public class MoveDAO {
+             stmt.setInt(1, gameId);
+ 
+             try (ResultSet rs = stmt.executeQuery()) {
++                // ResultSet: map each row to a Move object.
+                 while (rs.next()) {
+                     Timestamp ts = rs.getTimestamp("created_at");
+                     LocalDateTime createdAt = (ts != null) ? ts.toLocalDateTime() : null;
+diff --git a/src/main/java/model/GameEntity.java b/src/main/java/model/GameEntity.java
+index 3f03655..b244a45 100644
+--- a/src/main/java/model/GameEntity.java
++++ b/src/main/java/model/GameEntity.java
+@@ -1,8 +1,10 @@
+ package model;
+ 
++// Abstract class: shares ID handling and requires subclasses to define their type.
+ public abstract class GameEntity {
+     private int id;
+ 
++    // Constructor overloading: subclasses can supply an ID or start at zero.
+     protected GameEntity() {
+         this.id = 0;
+     }
+diff --git a/src/main/java/model/GameRules.java b/src/main/java/model/GameRules.java
+index 1a7cd74..07055c0 100644
+--- a/src/main/java/model/GameRules.java
++++ b/src/main/java/model/GameRules.java
+@@ -60,6 +60,7 @@ public class GameRules {
+         if (newSteps >= TRACK_LENGTH) {
+             targetPos = HOME_POSITION_OFFSET + (newSteps - TRACK_LENGTH);
+         } else {
++            // Modulo wraps the position around the main track.
+             targetPos = (getStartSquare(piece.getColor()) + newSteps) % TRACK_LENGTH;
+         }
+ 
+@@ -119,6 +120,7 @@ public class GameRules {
+         return null;
+     }
+ 
++    // Filtering: collect only pieces that can legally move with this roll.
+     public List<Piece> getValidPieces(Player player, int diceValue, List<Player> allPlayers) {
+         List<Piece> valid = new ArrayList<>();
+         for (Piece piece : player.getPieces()) {
+diff --git a/src/main/java/model/Piece.java b/src/main/java/model/Piece.java
+index 3ba21b3..6618a8c 100644
+--- a/src/main/java/model/Piece.java
++++ b/src/main/java/model/Piece.java
+@@ -1,6 +1,7 @@
+ package model;
+ 
+ public class Piece extends GameEntity {
++    // Enum: limits a piece to three named states.
+     public enum State {
+         IN_BASE,
+         ON_BOARD,
+@@ -22,6 +23,7 @@ public class Piece extends GameEntity {
+         resetToBase();
+     }
+ 
++    // Encapsulation: deployment updates state, position and steps together.
+     public void deploy(int startSquare) {
+         this.state = State.ON_BOARD;
+         this.position = startSquare;
+diff --git a/src/main/java/model/Player.java b/src/main/java/model/Player.java
+index 79d5a45..a5b129f 100644
+--- a/src/main/java/model/Player.java
++++ b/src/main/java/model/Player.java
+@@ -5,6 +5,7 @@ import java.util.Collections;
+ import java.util.List;
+ 
+ public class Player extends GameEntity {
++    // Class constant: all players use the same piece count.
+     public static final int PIECES_PER_PLAYER = 4;
+ 
+     private String username;
+@@ -12,6 +13,7 @@ public class Player extends GameEntity {
+     private PlayerColor color;
+     private int turnOrder;
+     private int finishingRank;
++    // Composition and generics: a player owns a list of Piece objects.
+     private final List<Piece> pieces = new ArrayList<>();
+ 
+     public Player() {
+@@ -47,6 +49,7 @@ public class Player extends GameEntity {
+     public int getPlayerId() { return getId(); }
+     public void setPlayerId(int playerId) { setId(playerId); }
+ 
++    // Overriding: Player provides its own implementation of getEntityType().
+     @Override
+     public String getEntityType() {
+         return "Player";
+@@ -70,5 +73,6 @@ public class Player extends GameEntity {
+     public int getFinishingRank() { return finishingRank; }
+     public void setFinishingRank(int finishingRank) { this.finishingRank = finishingRank; }
+ 
++    // Encapsulation: callers can use the pieces but cannot add or remove them here.
+     public List<Piece> getPieces() { return Collections.unmodifiableList(pieces); }
+ }
+\ No newline at end of file
+diff --git a/src/main/java/view/GameView.java b/src/main/java/view/GameView.java
+index 7228f52..7a6fe76 100644
+--- a/src/main/java/view/GameView.java
++++ b/src/main/java/view/GameView.java
+@@ -287,6 +287,7 @@ public class GameView {
+             return;
+ 
+         Properties props = new Properties();
++        // File I/O: read UTF-8 board coordinates and close the reader automatically.
+         try (InputStreamReader reader = new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8)) {
+             props.load(reader);
+         } catch (IOException ex) {
+@@ -1099,6 +1100,7 @@ public class GameView {
+                 new Color(22, 101, 52), // dark green border
+                 new Color(134, 239, 172, 165), // light, slightly see-through green
+                 new Color(14, 70, 36));
++        // ActionListener lambda: forward the roll-button click to the controller.
+         rollDiceButton.addActionListener(e -> {
+             if (controller != null) {
+                 controller.rollDice();
+diff --git a/src/main/java/view/MenuView.java b/src/main/java/view/MenuView.java
+index c214559..da10b09 100644
+--- a/src/main/java/view/MenuView.java
++++ b/src/main/java/view/MenuView.java
+@@ -314,6 +314,7 @@ public class MenuView {
+     }
+ 
+     public static void main(String[] args) {
++        // Swing: open the menu on the event dispatch thread.
+         SwingUtilities.invokeLater(() -> new MenuView().displayWindow());
+     }
+ }
+\ No newline at end of file
+diff --git a/src/main/java/view/PixelButton.java b/src/main/java/view/PixelButton.java
+index fba6e92..5ac904f 100644
+--- a/src/main/java/view/PixelButton.java
++++ b/src/main/java/view/PixelButton.java
+@@ -38,6 +38,7 @@ public class PixelButton extends JButton {
+         setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+     }
+ 
++    // Overriding: Swing calls this method to draw the custom button.
+     @Override
+     protected void paintComponent(Graphics g) {
+         Graphics2D g2d = (Graphics2D) g.create();

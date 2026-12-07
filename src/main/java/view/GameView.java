@@ -287,6 +287,7 @@ public class GameView {
             return;
 
         Properties props = new Properties();
+        // File I/O: read UTF-8 board coordinates and close the reader automatically.
         try (InputStreamReader reader = new InputStreamReader(new FileInputStream(file), StandardCharsets.UTF_8)) {
             props.load(reader);
         } catch (IOException ex) {
@@ -1099,6 +1100,7 @@ public class GameView {
                 new Color(22, 101, 52), // dark green border
                 new Color(134, 239, 172, 165), // light, slightly see-through green
                 new Color(14, 70, 36));
+        // ActionListener lambda: forward the roll-button click to the controller.
         rollDiceButton.addActionListener(e -> {
             if (controller != null) {
                 controller.rollDice();

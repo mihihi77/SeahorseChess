@@ -5,6 +5,7 @@ import java.util.Collections;
 import java.util.List;
 
 public class Player extends GameEntity {
+    // Class constant: all players use the same piece count.
     public static final int PIECES_PER_PLAYER = 4;
 
     private String username;
@@ -12,6 +13,7 @@ public class Player extends GameEntity {
     private PlayerColor color;
     private int turnOrder;
     private int finishingRank;
+    // Composition and generics: a player owns a list of Piece objects.
     private final List<Piece> pieces = new ArrayList<>();
 
     public Player() {
@@ -47,6 +49,7 @@ public class Player extends GameEntity {
     public int getPlayerId() { return getId(); }
     public void setPlayerId(int playerId) { setId(playerId); }
 
+    // Overriding: Player provides its own implementation of getEntityType().
     @Override
     public String getEntityType() {
         return "Player";
@@ -70,5 +73,6 @@ public class Player extends GameEntity {
     public int getFinishingRank() { return finishingRank; }
     public void setFinishingRank(int finishingRank) { this.finishingRank = finishingRank; }
 
+    // Encapsulation: callers can use the pieces but cannot add or remove them here.
     public List<Piece> getPieces() { return Collections.unmodifiableList(pieces); }
 }

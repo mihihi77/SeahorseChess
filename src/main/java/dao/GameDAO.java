@@ -137,6 +137,7 @@ public class GameDAO {
         }
     }
 
+    // Transaction: save the completed status and all final ranks together.
     public void completeGame(int gameId, List<Player> players)
             throws SQLException {
 
@@ -165,6 +166,7 @@ public class GameDAO {
                 conn.commit();
 
             } catch (SQLException | RuntimeException e) {
+                // Rollback undoes this transaction if any update fails.
 
                 try {
                     conn.rollback();
