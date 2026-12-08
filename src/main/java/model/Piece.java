@@ -23,7 +23,8 @@ public class Piece extends GameEntity {
         resetToBase();
     }
 
-    // Encapsulation: deployment updates state, position and steps together.
+    // Q&A 03 - Encapsulation: the controller asks the piece to deploy.
+    // The piece sets its private state, position and distance travelled together.
     public void deploy(int startSquare) {
         this.state = State.ON_BOARD;
         this.position = startSquare;
@@ -41,6 +42,7 @@ public class Piece extends GameEntity {
         this.position = finishPosition;
     }
 
+    // Q&A 03 - A capture restores the base state, the base position and zero steps.
     public void resetToBase() {
         this.state = State.IN_BASE;
         this.position = BASE_POSITION;
@@ -54,6 +56,7 @@ public class Piece extends GameEntity {
     public int getPieceId() { return getId(); }
     public void setPieceId(int pieceId) { setId(pieceId); }
 
+    // Q&A 04 - A GameEntity reference to this Piece calls this override.
     @Override
     public String getEntityType() {
         return "Piece";

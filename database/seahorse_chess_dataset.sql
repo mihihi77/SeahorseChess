@@ -66,6 +66,8 @@ CREATE TABLE GAME (
 );
 
 -- 3. GAME_PLAYER
+-- Q&A 09 - This join table stores one row per player in a game, with that
+-- game's turn order, color and final rank. The game and player IDs form its key.
 CREATE TABLE GAME_PLAYER (
     GAME_ID NUMBER NOT NULL,
     PLAYER_ID NUMBER NOT NULL,
@@ -131,6 +133,7 @@ CREATE TABLE GAME_MOVE (
     CONSTRAINT PK_GAME_MOVE
         PRIMARY KEY (MOVE_ID),
 
+    -- Q&A 09 - A move must point to a player who took part in this exact game.
     CONSTRAINT FK_GM_PARTICIPANT
         FOREIGN KEY (GAME_ID, PLAYER_ID)
         REFERENCES GAME_PLAYER (GAME_ID, PLAYER_ID),

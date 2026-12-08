@@ -34,6 +34,9 @@ public class GameRules {
         return piece.isOnBoard() && piece.getStepsTaken() >= TRACK_LENGTH;
     }
 
+    // Q&A 07 - Both the roll preview and the controller's move check use these rules.
+    // Deploy on 1 or 6 if the start square is free of friendly pieces.
+    // For a deployed piece, reject overshooting the finish or landing on a friendly piece.
     public boolean isValidMove(Piece piece, int diceValue, List<Player> allPlayers) {
         if (piece == null || piece.isFinished() || diceValue < 1 || diceValue > 6) {
             return false;

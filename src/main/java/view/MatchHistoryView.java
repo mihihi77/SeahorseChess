@@ -176,12 +176,9 @@ public class MatchHistoryView {
     }
 
     /**
-     * DAO call #1: guest -> every game, logged in -> only the games this player
-     * took part in.
-     * Only getMatchHistory() is needed: the filtering by player is done here, so it
-     * works
-     * whatever the by-player method in GameDAO is called (or even if it does not
-     * exist).
+     * Q&A 02 - The history view reads completed-match results directly from GameDAO.
+     * With a signed-in player, keep the games they played in and include all
+     * participant rows from those games so the screen can show the full results.
      */
     private List<?> loadGames(Player user) throws Exception {
         List<?> all = gameDAO.getMatchHistory();
@@ -211,7 +208,7 @@ public class MatchHistoryView {
         return mine;
     }
 
-    /** DAO call #2: the GAME_MOVE rows of one game. */
+    /** Q&A 02 - Send the selected game ID directly to MoveDAO to fetch its move log. */
     private List<?> loadMoves(int gameId) throws Exception {
         return moveDAO.getMovesByGame(gameId);
     }
@@ -313,6 +310,8 @@ public class MatchHistoryView {
         movesInfo.setText("Loading the moves of game #" + game.gameId + "...");
         moveModel.setRowCount(0);
 
+        // Q&A 06 - Run JDBC work in doInBackground(). done() updates the Swing table
+        // on the Event Dispatch Thread and discards results if another game is selected.
         new SwingWorker<List<?>, Void>() {
             @Override
             protected List<?> doInBackground() throws Exception {

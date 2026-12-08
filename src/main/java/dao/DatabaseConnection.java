@@ -9,6 +9,8 @@ public class DatabaseConnection {
 
     private static final String DEFAULT_USER = "seahorse_app";
 
+    // Q&A 10 - Read runtime connection settings and let DriverManager open the
+    // Oracle JDBC connection. The DAO that requests the connection closes it.
     public static Connection getConnection() throws SQLException {
 
         String url = System.getenv("DB_URL");

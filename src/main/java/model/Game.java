@@ -70,8 +70,9 @@ public class Game extends GameEntity {
     }
 
     /**
-     * Assigns a finishing rank if the current player just finished all 4 pieces.
-     * Ends the game when 1 or fewer unfinished players remain.
+     * Q&A 08 - Game owns the finishing order. It assigns the next rank when
+     * the current player finishes all four pieces. The last unranked player
+     * gets the final place automatically, and the game becomes FINISHED.
      */
     public Player checkWinner() {
         Player current = getCurrentPlayer();

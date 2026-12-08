@@ -47,6 +47,8 @@ public class GameDAO {
         return games;
     }
 
+    // Q&A 11 - Use one connection and transaction for the GAME row and every
+    // GAME_PLAYER row. Commit only after the whole match has been created.
     public int createGame(List<Player> players)
             throws SQLException {
 
@@ -137,7 +139,8 @@ public class GameDAO {
         }
     }
 
-    // Transaction: save the completed status and all final ranks together.
+    // Q&A 11 - Use one transaction for the completed status and all final ranks.
+    // Both writes share the same connection, so a rank update failure rolls back the status too.
     public void completeGame(int gameId, List<Player> players)
             throws SQLException {
 
@@ -166,7 +169,7 @@ public class GameDAO {
                 conn.commit();
 
             } catch (SQLException | RuntimeException e) {
-                // Rollback undoes this transaction if any update fails.
+                // Earlier move inserts used their own connections and are outside this rollback.
 
                 try {
                     conn.rollback();
@@ -279,6 +282,8 @@ public class GameDAO {
         return readMatchHistory(playerId);
     }
 
+    // Q&A 02 - Join completed matches with participants and players. Map one
+    // result per participant so the history view can group the rows by game ID.
     private List<MatchResult> readMatchHistory(Integer playerId)
             throws SQLException {
 

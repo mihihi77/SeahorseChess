@@ -314,7 +314,7 @@ public class MenuView {
     }
 
     public static void main(String[] args) {
-        // Swing: open the menu on the event dispatch thread.
+        // Q&A 06 - invokeLater schedules creation of the Swing menu on the Event Dispatch Thread.
         SwingUtilities.invokeLater(() -> new MenuView().displayWindow());
     }
 }

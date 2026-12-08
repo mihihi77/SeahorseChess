@@ -38,7 +38,8 @@ public class PixelButton extends JButton {
         setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
     }
 
-    // Overriding: Swing calls this method to draw the custom button.
+    // Q&A 04 - PixelButton inherits JButton behavior and overrides its painting.
+    // Swing calls this override to draw a PixelButton.
     @Override
     protected void paintComponent(Graphics g) {
         Graphics2D g2d = (Graphics2D) g.create();

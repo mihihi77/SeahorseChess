@@ -553,6 +553,8 @@ public class GameView {
      * The very first sight of a piece (GameController's constructor) only records
      * its square.
      */
+    // Q&A 06 - Compare each piece's model position with its last recorded position.
+    // Movement starts a walk animation. A return to base triggers the capture animation.
     private void detectMovedOrCapturedPieces(List<Player> updatedPlayers) {
         long now = nowMs();
         long landingMs = now;
@@ -1100,7 +1102,8 @@ public class GameView {
                 new Color(22, 101, 52), // dark green border
                 new Color(134, 239, 172, 165), // light, slightly see-through green
                 new Color(14, 70, 36));
-        // ActionListener lambda: forward the roll-button click to the controller.
+        // Q&A 05 - Swing calls this ActionListener lambda when the user clicks Roll.
+        // The listener forwards the action to the controller, which decides the next phase.
         rollDiceButton.addActionListener(e -> {
             if (controller != null) {
                 controller.rollDice();
@@ -1184,6 +1187,8 @@ public class GameView {
                 if (target != null) {
                     Piece piece = target.piece;
                     if (controller != null) {
+                        // Q&A 01 - Send the selected model Piece to the controller.
+                        // On success, read the updated board back and animate the position changes.
                         boolean moved = controller.movePiece(piece);
                         System.out.println("[GameView] movePiece #" + piece.getPieceNumber()
                                 + " (" + piece.getColor() + ") -> moved=" + moved

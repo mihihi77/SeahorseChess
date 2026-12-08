@@ -16,6 +16,8 @@ public class Player extends GameEntity {
     // Composition and generics: a player owns a list of Piece objects.
     private final List<Piece> pieces = new ArrayList<>();
 
+    // Q&A 04 - Overloaded constructors: the argument list selects a constructor.
+    // The three-argument version sets up a match player and initializes their pieces.
     public Player() {
         super();
     }

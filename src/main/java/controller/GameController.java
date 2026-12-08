@@ -67,6 +67,8 @@ public class GameController {
         }
     }
 
+    // Q&A 11 - Record the match and retain its database ID when creation succeeds.
+    // On failure, log it and return to startGame(), which still starts the in-memory match.
     private void initDatabaseRecords() {
         if (playerDAO == null || gameDAO == null) return;
 
@@ -112,6 +114,8 @@ public class GameController {
         }
     }
 
+    // Q&A 05 - The view sends a roll request. Game supplies the die result and
+    // GameRules supplies the eligible pieces, which the controller sends back to the view.
     public int rollDice() {
         if (phase != TurnPhase.WAITING_FOR_ROLL || game.getStatus() != Game.Status.IN_PROGRESS) {
             return -1;
@@ -127,7 +131,7 @@ public class GameController {
         }
 
         if (validPieces.isEmpty()) {
-            // No legal move available; pass turn (even on a 6, or keep turn if desired)
+            // Q&A 07 - An empty list passes the turn immediately, even after a 6.
             game.nextTurn();
             phase = TurnPhase.WAITING_FOR_ROLL;
             if (view != null) {
@@ -146,6 +150,8 @@ public class GameController {
         return rolled;
     }
 
+    // Q&A 01 and Q&A 07 - The view supplies the selected Piece. Before changing
+    // the model, enforce the turn phase, the current player's color and GameRules.
     public boolean movePiece(Piece piece) {
         if (phase != TurnPhase.WAITING_FOR_MOVE || game.getStatus() != Game.Status.IN_PROGRESS) {
             return false;
@@ -182,7 +188,8 @@ public class GameController {
             }
         }
 
-        // Check capture
+        // Q&A 08 - GameRules finds the opponent at the destination. The controller
+        // returns that piece to base and includes the capture in the Move record.
         Piece captured = rules.findCapturablePiece(piece, toPos, game.getPlayers());
         boolean didCapture = captured != null;
         if (didCapture) {
@@ -202,7 +209,8 @@ public class GameController {
         );
         game.recordMove(move);
 
-        // Persist the move
+        // Q&A 01 - The move is already recorded in memory. With a DAO and valid game
+        // and player IDs, also pass it to the data access tier. A SQL failure is logged here.
         if (moveDAO != null && game.getGameId() > 0 && current.getPlayerId() > 0) {
             try {
                 int moveId = moveDAO.addMove(move);
@@ -212,7 +220,8 @@ public class GameController {
             }
         }
 
-        // Check if player finished all 4 pieces
+        // Q&A 08 - Game assigns ranks. Once it reports FINISHED, the controller
+        // saves the completed match and passes the ranked players to the podium.
         Player finishedPlayer = game.checkWinner();
 
         if (game.getStatus() == Game.Status.FINISHED) {
@@ -228,7 +237,8 @@ public class GameController {
             return true;
         }
 
-        // Extra turn on 6 (unless the player just finished the game)
+        // Q&A 08 - A legal move on a 6 returns to the roll phase for the same player
+        // if they are still playing. Otherwise, advance to the next unfinished player.
         if (finishedPlayer == null && game.getDie().grantsExtraTurn()) {
             phase = TurnPhase.WAITING_FOR_ROLL;
             if (view != null) {

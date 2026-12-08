@@ -24,7 +24,8 @@ public class MoveDAO {
                 + "captured_opponent, action_type) "
                 + "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)";
 
-        // JDBC: bind SQL parameters and close the statement and connection automatically.
+        // Q&A 10 - Bind the Move fields to the INSERT parameters in SQL order.
+        // Try-with-resources closes the connection and statement when this block ends.
         try (
                 Connection conn = DatabaseConnection.getConnection();
                 PreparedStatement stmt = conn.prepareStatement(sql, new String[] { "MOVE_ID" })) {
@@ -50,6 +51,7 @@ public class MoveDAO {
 
             stmt.setString(9, actionType);
 
+            // Q&A 10 - Execute the INSERT and read the Oracle-generated MOVE_ID below.
             stmt.executeUpdate();
 
             // Generated key: read the new move ID assigned by Oracle.
@@ -69,6 +71,8 @@ public class MoveDAO {
         }
     }
 
+    // Q&A 10 - Bind the selected game ID to the SELECT, run executeQuery(),
+    // then map each ResultSet row to a Move in move-number order.
     public List<Move> getMovesByGame(int gameId) throws SQLException {
         List<Move> moves = new ArrayList<>();
 
